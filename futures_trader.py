@@ -43,7 +43,7 @@ import requests
 from config import (DAY_BRAKE_HOURS, MINUTE_SCAN_STEP_MS, futures_be_trigger, tr_from_num, futures_breadth_on,
                     futures_brake_factor, futures_close_only, futures_coin_list, window_peak,
                     futures_cushion_factor, futures_dd_factor, futures_guard_factor, futures_hold_minutes,
-                    futures_tp_pct, extra_depth_skip, extra_deep_factor, crash_ratio, scan_log_path,
+                    futures_tp_pct, futures_streak_on, extra_depth_skip, extra_deep_factor, crash_ratio, scan_log_path,
                     futures_crash_rules, futures_funding_rules,
                     futures_liq_distance_pct, futures_minute_limit, futures_modules, futures_pump_rules, futures_scan_shifts,
                     futures_slot_share, futures_snapshot_on, futures_wave_cfg, futures_wave_rules)
@@ -1830,13 +1830,18 @@ class FuturesBot(TradingBot):
         if fall7 != 1:
             factor *= fall7
         dd = self._dd_factor(sig)
-        brake = self._brake_factor(sig) * self._guard_factor(sig)   # 24 saat freni × sermaye koruması
         slots = self.slots()
+        opened = [p for p in self.state.positions.values() if p.futures] if slots > 1 else []
+        hot = bool(opened) and self._streak_hot()           # Sıcak seri (yalnız ek pozisyonda)
+        if hot and cfg.futures_streak_hot_brake and self._brake_factor() < 1:
+            brake = self._guard_factor(sig)                 # Sıcak seride ek pozisyona 24 saat freni uygulanmaz
+            sig.metrics["hot_brake"] = 1.0
+        else:
+            brake = self._brake_factor(sig) * self._guard_factor(sig)   # 24 saat freni × sermaye koruması
         if slots <= 1:
             # Tek pozisyonda büyütülecek boş teminat yok (kâr yastığı da kullanımı aşamaz)
             return free * usage * min(min(factor, 1.0) * brake, 1.0) * dd
         factor *= brake                                     # Fren ve koruma (backtest: simulate_slots ile aynı yer)
-        opened = [p for p in self.state.positions.values() if p.futures]
         deep = extra_deep_factor(cfg.futures_extra_deep_x, cfg.futures_extra_deep_size_pct, len(opened), sig.metrics)
         if deep != 1:                                       # Derin ek pozisyon (backtest: simulate_slots)
             sig.metrics["deep_size_pct"] = round(deep * 100, 1)
@@ -1844,6 +1849,12 @@ class FuturesBot(TradingBot):
             factor *= deep
         if opened:
             factor *= self._streak_factor(sig)              # Seri: son işlemlere göre ek pozisyon (backtest aynı)
+            if hot and self._hot_deep(sig):                 # Sıcak seride derin ek pozisyon (backtest: simulate_slots)
+                if cfg.futures_streak_hot_deep_size_pct > 100:
+                    sig.metrics["hot_deep_size_pct"] = cfg.futures_streak_hot_deep_size_pct
+                    factor *= cfg.futures_streak_hot_deep_size_pct / 100
+                if cfg.futures_streak_hot_deep_tp_pct > 0:
+                    sig.metrics["hot_deep_tp"] = cfg.futures_streak_hot_deep_tp_pct    # Kâr Al: futures_tp_pct
         used = sum(p.margin_usdt for p in opened)
         share = futures_slot_share(cfg, len(opened))        # Faz 5: 1/N; Faz 6: ilk büyük, ekler küçük
         if opened and cfg.futures_extra_size_pct < 100:
@@ -1855,6 +1866,24 @@ class FuturesBot(TradingBot):
         """Seri (FUTURES_STREAK_*): son FUTURES_STREAK_TRADES kapanan vadeli işlemin işlem başı net ortalaması (%; yeterli
         işlem yoksa None)."""
         return streak_avg([r[1] for r in self.state.recent_trades], self.cfg.futures_streak_trades)
+
+    def _streak_hot(self) -> bool:
+        """Seri sıcak mı (son işlemlerin ortalaması ≥ FUTURES_STREAK_HOT_PCT; seri kuralı kapalıysa ya da yeterli işlem
+        yoksa False)."""
+        if not futures_streak_on(self.cfg):
+            return False
+        avg = self.streak_recent_avg()
+        return avg is not None and avg >= self.cfg.futures_streak_hot_pct
+
+    def _hot_deep(self, sig: FuturesSignal) -> bool:
+        """Sıcak seride derin ek pozisyon kuralı bu sinyale uygulanır mı (düşüş ≥ eşik × FUTURES_EXTRA_DEEP_X; backtest:
+        futures_backtest.streak_hot_deep)."""
+        cfg = self.cfg
+        if cfg.futures_extra_deep_x <= 0 or (cfg.futures_streak_hot_deep_size_pct <= 100
+                                             and cfg.futures_streak_hot_deep_tp_pct <= 0):
+            return False
+        r = crash_ratio(sig.metrics)
+        return r == r and r >= cfg.futures_extra_deep_x
 
     def _streak_factor(self, sig: Optional[FuturesSignal] = None) -> float:
         """Seri çarpanı (yalnız ek pozisyonda çağrılır; kapalıysa 1; backtest: futures_backtest.streak_at): son işlemlerin

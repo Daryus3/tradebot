@@ -761,6 +761,11 @@ class SimParams:
     streak_cold_size_pct: float = 100.0
     streak_hot_pct: float = 0.8
     streak_hot_size_pct: float = 100.0
+    # Sıcak seride derin ek pozisyon (düşüş ≥ eşik × extra_deep_x): ek boy × streak_hot_deep_size_pct / 100, Kâr Al
+    # streak_hot_deep_tp_pct (0 = kapalı); streak_hot_brake: sıcak seride ek pozisyona 24 saat freni uygulanmaz
+    streak_hot_deep_size_pct: float = 100.0
+    streak_hot_deep_tp_pct: float = 0.0
+    streak_hot_brake: bool = False
     # Emir defteri derinliği (futures_depth; veri FutData.depth'te, yoksa ikisi de uygulanmaz): depth_cap_pct > 0 ise giriş
     # tutarı girişten önceki 2 dk'da ±%1 içindeki alış / satış emirlerinin küçüğünün bu yüzdesiyle sınırlı ve aynı mumdaki
     # sinyallerde sınıra takılınca kapasitesi büyük olan önce (FUTURES_DEPTH_CAP_PCT); depth_impact: piyasa emrinin defteri
@@ -842,6 +847,9 @@ def params_from_cfg(cfg, **over) -> SimParams:
                   streak_cold_size_pct=float(getattr(cfg, "futures_streak_cold_size_pct", 100.0)),
                   streak_hot_pct=float(getattr(cfg, "futures_streak_hot_pct", 0.8)),
                   streak_hot_size_pct=float(getattr(cfg, "futures_streak_hot_size_pct", 100.0)),
+                  streak_hot_deep_size_pct=float(getattr(cfg, "futures_streak_hot_deep_size_pct", 100.0)),
+                  streak_hot_deep_tp_pct=float(getattr(cfg, "futures_streak_hot_deep_tp_pct", 0.0)),
+                  streak_hot_brake=bool(getattr(cfg, "futures_streak_hot_brake", False)),
                   depth_cap_pct=float(getattr(cfg, "futures_depth_cap_pct", 0.0) or 0.0),
                   depth_impact=bool(getattr(cfg, "futures_backtest_depth", False)),
                   entry_lag_pct=entry_lag_for(cfg)[0], stop_slip_pct=STOP_SLIP_PCT)
@@ -912,6 +920,8 @@ class FutTrade:
     deep_extra: bool = False  # Derin ek pozisyon (FUTURES_EXTRA_DEEP_X): büyük boyla açıldı
     fall7: bool = False      # Düşen bıçak (FUTURES_FALL7_PCT): coin son 7 günde sert düşmüştü, küçük boyla açıldı
     streak: float = 1.0      # Seri (FUTURES_STREAK_*): ek pozisyonun son işlemlere göre boy çarpanı (1 = uygulanmadı)
+    hot_deep: bool = False   # Sıcak seride derin ek pozisyon (FUTURES_STREAK_HOT_DEEP_*): büyük boy / uzak Kâr Al
+    hot_brake: bool = False  # Sıcak seride 24 saat freni uygulanmadı (FUTURES_STREAK_HOT_BRAKE)
     depth_capped: bool = False  # Derinliğe göre boy sınırına takıldı (FUTURES_DEPTH_CAP_PCT)
     impact_pct: float = 0.0  # Emir defteri kayması, giriş + çıkış (fiyat %; FUTURES_BACKTEST_DEPTH)
     drop15: float = float("nan")  # Girişten önceki 15 dk'daki düşüş (%; sinyal ölçüsü, FUTURES_RECENT_SIZE_PCT)
@@ -1263,17 +1273,34 @@ def btc_first_block(p: SimParams, s: FutSignal, n_open: int) -> bool:
 
 
 def streak_on(p: SimParams) -> bool:
-    """Seri kuralı (FUTURES_STREAK_*) açık mı (soğuk ya da sıcak taraftan biri) ve dalga modu mu."""
-    return p.max_positions > 1 and (p.streak_cold_size_pct < 100 or p.streak_hot_size_pct > 100)
+    """Seri kuralının (FUTURES_STREAK_*) bir parçası açık mı (soğuk / sıcak boy, sıcak derin ek, sıcakta fren) ve dalga
+    modu mu."""
+    return p.max_positions > 1 and (p.streak_cold_size_pct < 100 or p.streak_hot_size_pct > 100
+                                    or p.streak_hot_deep_size_pct > 100 or p.streak_hot_deep_tp_pct > 0
+                                    or p.streak_hot_brake)
+
+
+def streak_avg_at(p: SimParams, closed: List[Tuple[int, float]], t_ms: int) -> Optional[float]:
+    """Seri ortalaması t_ms anında: `closed` = (kapanış ms, işlem başı net %) çıkışa göre sıralı; yalnız o ana kadar
+    kapanmış son streak_trades işlem sayılır (canlı: durumdaki son kapanan işlemler). Yetersizse None."""
+    hi = bisect.bisect_right(closed, (t_ms, math.inf))
+    nets = [x[1] for x in closed[max(0, hi - int(p.streak_trades)):hi]]
+    return streak_avg(nets, p.streak_trades)
 
 
 def streak_at(p: SimParams, closed: List[Tuple[int, float]], t_ms: int) -> float:
-    """Seri çarpanı t_ms anında: `closed` = (kapanış ms, işlem başı net %) çıkışa göre sıralı; yalnız o ana kadar kapanmış
-    son streak_trades işlem sayılır (canlı: durumdaki son kapanan işlemler)."""
-    hi = bisect.bisect_right(closed, (t_ms, math.inf))
-    nets = [x[1] for x in closed[max(0, hi - int(p.streak_trades)):hi]]
-    return streak_factor(streak_avg(nets, p.streak_trades), p.streak_cold_pct, p.streak_cold_size_pct,
+    """Seri çarpanı t_ms anında (bkz. streak_avg_at)."""
+    return streak_factor(streak_avg_at(p, closed, t_ms), p.streak_cold_pct, p.streak_cold_size_pct,
                          p.streak_hot_pct, p.streak_hot_size_pct)
+
+
+def streak_hot_deep(p: SimParams, s: FutSignal) -> bool:
+    """Sıcak seride derin ek pozisyon kuralı bu sinyale uygulanır mı (düşüş ≥ eşik × extra_deep_x; seri sıcaklığı ayrıca
+    bakılır). Kural ya da derin ek eşiği kapalıysa False."""
+    if p.extra_deep_x <= 0 or (p.streak_hot_deep_size_pct <= 100 and p.streak_hot_deep_tp_pct <= 0):
+        return False
+    r = crash_ratio(s.metrics)
+    return r == r and r >= p.extra_deep_x
 
 
 def streak_line(p: SimParams, res: "FutResult") -> str:
@@ -1285,10 +1312,24 @@ def streak_line(p: SimParams, res: "FutResult") -> str:
         parts.append(f"−%{abs(p.streak_cold_pct):g}'in altındaysa ek pozisyonlar %{p.streak_cold_size_pct:g} boy")
     if p.streak_hot_size_pct > 100:
         parts.append(f"+%{p.streak_hot_pct:g} ve üstündeyse %{p.streak_hot_size_pct:g} boy (boştaki teminatla sınırlı)")
+    hot_bits = []
+    if p.streak_hot_deep_size_pct > 100 and p.extra_deep_x > 0:
+        hot_bits.append(f"derin ek pozisyon (düşüş ≥ eşik ×{p.extra_deep_x:g}) ayrıca ×%{p.streak_hot_deep_size_pct:g}")
+    if p.streak_hot_deep_tp_pct > 0 and p.extra_deep_x > 0:
+        hot_bits.append(f"derin ek pozisyonda Kâr Al %{p.streak_hot_deep_tp_pct:g}")
+    if p.streak_hot_brake:
+        hot_bits.append("ek pozisyonlara 24 saat freni uygulanmaz")
+    if hot_bits:
+        parts.append(f"sıcak seride (+%{p.streak_hot_pct:g} ve üstü) " + ", ".join(hot_bits))
     cold = sum(1 for tr in res.trades if tr.streak < 1)
     hot = sum(1 for tr in res.trades if tr.streak > 1)
+    extra = ""
+    if hot_bits:
+        n_deep = sum(1 for tr in res.trades if tr.hot_deep)
+        n_brake = sum(1 for tr in res.trades if tr.hot_brake)
+        extra = f"; {n_deep} sıcak derin ek pozisyon, {n_brake} ek pozisyonda fren uygulanmadı"
     return (f"🔥 Seri: son {p.streak_trades} kapanan işlemin işlem başı ortalaması " + "; ".join(parts)
-            + f". A'da {cold} ek pozisyon küçük, {hot} ek pozisyon büyük açıldı")
+            + f". A'da {cold} ek pozisyon küçük, {hot} ek pozisyon büyük açıldı{extra}")
 
 
 def fall7_btc_block(p: SimParams, s: FutSignal) -> bool:
@@ -1705,11 +1746,18 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
             skipped[BTC_FIRST_REASON] += 1
             continue
         factor = size_factor(p, s)
-        streak = streak_at(p, closed, s.close_ms) if streak_live and heap else 1.0
+        avg = streak_avg_at(p, closed, s.close_ms) if streak_live and heap else None
+        streak = streak_factor(avg, p.streak_cold_pct, p.streak_cold_size_pct, p.streak_hot_pct,
+                               p.streak_hot_size_pct)
         factor *= streak                    # Seri: son işlemlere göre ek pozisyon boyu (boştaki teminatla sınırlı)
+        hot = avg is not None and avg >= p.streak_hot_pct
+        hot_deep = hot and streak_hot_deep(p, s)
+        if hot_deep and p.streak_hot_deep_size_pct > 100:
+            factor *= p.streak_hot_deep_size_pct / 100          # Sıcak seride derin ek pozisyon büyük boy
         deep = extra_deep_factor(p.extra_deep_x, p.extra_deep_size_pct, len(heap), s.metrics)
         factor *= deep                      # Derin ek pozisyon (boştaki teminatla sınırlı)
-        bf = 1.0 if fixed_notional else brake_factor(p, curve, s.close_ms, equity)
+        hot_brake = hot and p.streak_hot_brake
+        bf = 1.0 if fixed_notional or hot_brake else brake_factor(p, curve, s.close_ms, equity)
         factor *= bf                        # 24 saat freni (canlıda da diğer boy çarpanlarıyla birlikte)
         gf = 1.0 if fixed_notional else guard_factor(p, equity)
         factor *= gf                        # Sermaye koruması (başlangıç sermayesine göre zarar)
@@ -1747,6 +1795,11 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
             if key not in hold_cache:
                 hold_cache[key] = replace(pp, hold_min=hold)
             pp = hold_cache[key]
+        if hot_deep and p.streak_hot_deep_tp_pct > 0:   # Sıcak seride derin ek pozisyon: uzak Kâr Al
+            key = ("hot_tp", bool(heap), hold)          # (küçük çöküşte Kâr Al yine önce gelir; canlı: futures_tp_pct)
+            if key not in hold_cache:
+                hold_cache[key] = replace(pp, tp_pct=p.streak_hot_deep_tp_pct)
+            pp = hold_cache[key]
         pt = small_tp_params(pp, s, tp_cache)           # Küçük çöküşte Kâr Al (FUTURES_SMALL_TP_X)
         tr = run_trade(pt, s, window, margin, notional, data)
         if p.entry_limit:
@@ -1758,6 +1811,8 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         if streak_live and tr.notional:
             bisect.insort(closed, (tr.exit_ms, tr.pnl / tr.notional * 100))
         tr.streak = streak
+        tr.hot_deep = hot_deep
+        tr.hot_brake = hot_brake and not fixed_notional and brake_factor(p, curve, s.close_ms, equity) < 1
         tr.depth_capped = capped
         tr.slot = len(heap) + 1
         tr.reentry = reentry
@@ -2158,6 +2213,7 @@ def extra_deep_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
 STREAK_COLD_TRIES = (-0.5, -1.5)          # Seri: soğuk eşik (son işlemlerin ortalama neti %; rapor 35 araştırması)
 STREAK_COLD_SIZE_TRIES = (35.0, 75.0)     # Soğuk seride ek pozisyon boyu (%)
 STREAK_HOT_SIZE_TRIES = (150.0,)          # Sıcak seride ek pozisyon boyu (%)
+STREAK_HOT_DEEP_TP_TRIES = (7.0, 9.0)     # Sıcak seride derin ek pozisyonun Kâr Al'ı (%; rapor 36 araştırması)
 
 
 def streak_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
@@ -2180,6 +2236,18 @@ def streak_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
         rows.append(("Seride sıcak taraf kapalı", ev(streak_hot_size_pct=100.0)))
         rows += [(f"Sıcak seride ek boy %{z:g} (şimdi %{base.streak_hot_size_pct:g})", ev(streak_hot_size_pct=z))
                  for z in STREAK_HOT_SIZE_TRIES if not _same(z, base.streak_hot_size_pct)]
+    hot_deep_on = base.streak_hot_deep_size_pct > 100 or base.streak_hot_deep_tp_pct > 0
+    if base.extra_deep_x > 0 and not hot_deep_on and not base.streak_hot_brake:
+        rows.append(("Sıcak seride derin ek ×%120 + Kâr Al %8, fren yok",
+                     ev(streak_hot_deep_size_pct=120.0, streak_hot_deep_tp_pct=8.0, streak_hot_brake=True)))
+    if hot_deep_on:
+        rows.append(("Sıcak seride derin ek kuralı kapalı", ev(streak_hot_deep_size_pct=100.0, streak_hot_deep_tp_pct=0.0)))
+        if base.streak_hot_deep_tp_pct > 0:
+            rows += [(f"Sıcak derin ekte Kâr Al %{t:g} (şimdi %{base.streak_hot_deep_tp_pct:g})",
+                      ev(streak_hot_deep_tp_pct=t)) for t in STREAK_HOT_DEEP_TP_TRIES
+                     if not _same(t, base.streak_hot_deep_tp_pct)]
+    if base.streak_hot_brake:
+        rows.append(("Sıcak seride ek pozisyona da fren", ev(streak_hot_brake=False)))
     return rows
 
 

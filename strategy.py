@@ -2942,6 +2942,15 @@ class FuturesSignal:
         elif m.get("fall7_exempt"):
             parts.append(f"Düşen bıçak: coin son 7 günde %{-m.get('ret7', 0.0):.1f} düştü ama çöküş sert (düşüş eşiğin "
                          f"{m['fall7_exempt']:g} katı), tam boy")
+        if m.get("hot_deep_size_pct") or m.get("hot_deep_tp"):
+            bits = []
+            if m.get("hot_deep_size_pct"):
+                bits.append(f"pozisyon ×%{m['hot_deep_size_pct']:g}")
+            if m.get("hot_deep_tp"):
+                bits.append(f"Kâr Al %{m['hot_deep_tp']:g}")
+            parts.append("Sıcak seri + derin çöküş: " + ", ".join(bits))
+        if m.get("hot_brake"):
+            parts.append("Sıcak seri: 24 saat freni bu ek pozisyona uygulanmadı")
         if m.get("streak_size_pct") and m["streak_size_pct"] != 100:
             mood = "zararlar sürüyor" if m["streak_size_pct"] < 100 else "dalga dönüyor"
             parts.append(f"Seri: son {int(m.get('streak_n', 10))} işlemin ortalaması %{m.get('streak_avg', 0.0):+.2f} "

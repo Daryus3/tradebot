@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple
 
-from config import (futures_scan_shifts, futures_snapshot_on, tr_from_num, DEFAULT_FUTURES_COINS, FUTURES_BB_MODES, FUTURES_CASCADE_PRESET, FUTURES_CONFIRMS,
+from config import (futures_scan_shifts, futures_snapshot_on, futures_streak_on, tr_from_num, DEFAULT_FUTURES_COINS, FUTURES_BB_MODES, FUTURES_CASCADE_PRESET, FUTURES_CONFIRMS,
                     FUTURES_ENTRY_ORDERS, FUTURES_PHASE6_OFF, FUTURES_PHASE6_PRESET, FUTURES_PHASE6_SINGLE_PRESET,
                     FUTURES_PHASE8_OFF, FUTURES_PHASE9_OFF, FUTURES_GRID_PRESETS, FUTURES_LIQ_SOURCES, FUTURES_RECOMMENDED, FUTURES_SIDES,
                     FUTURES_TACTIC_EXITS, FUTURES_TACTICS, FUTURES_TP_ORDERS, FUTURES_UNIVERSE_MODES, futures_be_trigger,
@@ -99,6 +99,8 @@ EXTRA_DEEP_X_CHOICES = (0, 2.5, 3, 4)
 EXTRA_DEEP_SIZE_CHOICES = (150, 200)
 STREAK_COLD_SIZE_CHOICES = (100, 75, 50, 35)   # Seri: soğuk seride ek pozisyon boyu % (100 = kapalı; rapor 35)
 STREAK_HOT_SIZE_CHOICES = (100, 125, 150)      # Seri: sıcak seride ek pozisyon boyu % (100 = kapalı)
+STREAK_HOT_DEEP_SIZE_CHOICES = (100, 120, 150)  # Sıcak seride derin ek pozisyonun ek boyu % (rapor 36)
+STREAK_HOT_DEEP_TP_CHOICES = (0, 7, 8, 9)       # Sıcak seride derin ek pozisyonun Kâr Al'ı % (0 = kapalı)
 PAGE_TEXT_MAX = 3800        # Telegram mesajı 4096 karakter (gönderici 4000'de keser); açıklamalar sığdığı kadar eklenir
 BASIS_SIZE_CHOICES = (100, 130, 150)       # Vadeli-spot farkına göre boy (rapor 17 araştırması, 22 Kasım)
 BASIS_DEEP_CHOICES = (0.3, 0.5, 0.7)
@@ -488,6 +490,16 @@ PAGES: Dict[str, Page] = {
         Row("FUTURES_STREAK_HOT_SIZE_PCT", icon="🔥", values=STREAK_HOT_SIZE_CHOICES,
             fmt=lambda v: "sıcak seri: normal" if float(v) <= 100 else f"sıcak seri: ek %{float(v):g}",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1, per_row=3),
+        Row("FUTURES_STREAK_HOT_DEEP_SIZE_PCT", icon="💎", values=STREAK_HOT_DEEP_SIZE_CHOICES,
+            fmt=lambda v: "sıcak derin: normal" if float(v) <= 100 else f"sıcak derin: ×%{float(v):g}",
+            show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.futures_extra_deep_x > 0,
+            per_row=3),
+        Row("FUTURES_STREAK_HOT_DEEP_TP_PCT", icon="🎯", values=STREAK_HOT_DEEP_TP_CHOICES,
+            fmt=_off("sıcak derin: normal Kâr Al", lambda v: f"sıcak derin: Kâr Al %{v:g}"),
+            show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.futures_extra_deep_x > 0,
+            per_row=4),
+        Row("FUTURES_STREAK_HOT_BRAKE", name="🚦 Sıcak seride ek pozisyona 24 saat freni uygulama",
+            show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1),
         Row("FUTURES_LEVERAGE", icon="⚡", values=(2, 3, 4), fmt=lambda v: f"{v}x",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1, per_row=3),
         Row("FUTURES_EXTRA_SIZE_PCT", icon="📏", values=(100, 50, 25, 16.7), fmt=lambda v: "ek: eşit" if float(v) >= 100
@@ -1157,13 +1169,22 @@ class SettingsMenu:
         if k > 1 and cfg.futures_extra_deep_x > 0:
             lines.append(f"🔱 Derin ek pozisyon: çöküş düşüşü eşiğin {cfg.futures_extra_deep_x:g} katı ya da fazlasıysa ek "
                          f"pozisyon <b>%{cfg.futures_extra_deep_size_pct:g}</b> büyüklükte (boştaki teminatla sınırlı).")
-        if k > 1 and (cfg.futures_streak_cold_size_pct < 100 or cfg.futures_streak_hot_size_pct > 100):
+        if k > 1 and futures_streak_on(cfg):
             avg = bot.streak_recent_avg() if hasattr(bot, "streak_recent_avg") else None
             parts = []
             if cfg.futures_streak_cold_size_pct < 100:
                 parts.append(f"< %{cfg.futures_streak_cold_pct:g} → ek <b>%{cfg.futures_streak_cold_size_pct:g}</b>")
             if cfg.futures_streak_hot_size_pct > 100:
                 parts.append(f"≥ +%{cfg.futures_streak_hot_pct:g} → ek <b>%{cfg.futures_streak_hot_size_pct:g}</b>")
+            if cfg.futures_streak_hot_deep_size_pct > 100 or cfg.futures_streak_hot_deep_tp_pct > 0:
+                bits = []
+                if cfg.futures_streak_hot_deep_size_pct > 100:
+                    bits.append(f"×%{cfg.futures_streak_hot_deep_size_pct:g}")
+                if cfg.futures_streak_hot_deep_tp_pct > 0:
+                    bits.append(f"Kâr Al %{cfg.futures_streak_hot_deep_tp_pct:g}")
+                parts.append("sıcak derin ek: " + ", ".join(bits))
+            if cfg.futures_streak_hot_brake:
+                parts.append("sıcakta ek pozisyona fren yok")
             now = f" | şu an %{avg:+.2f}" if avg is not None else " | şu an yeterli işlem yok"
             lines.append(f"🔥 Seri: son {cfg.futures_streak_trades} işlemin ortalaması " + ", ".join(parts) + now)
         if cfg.futures_basis_size_pct != 100:

@@ -181,3 +181,118 @@ def test_wave_page_rows_and_status(fcfg, tmp_path):
     text = notes.menus[-1][0]
     assert "🔥 Seri: son 10 işlemin ortalaması < %-1 → ek <b>%50</b>, ≥ +%0.8 → ek <b>%125</b> | şu an %-2.00" in text
     assert len(text) <= 4000
+
+
+# ====================================================================== sıcak seride derin ek pozisyon ve fren (rapor 36)
+HOT_DEEP = dict(futures_streak_hot_deep_size_pct=120.0, futures_streak_hot_deep_tp_pct=8.0,
+                futures_streak_hot_brake=True)
+
+
+def test_hot_settings_validation_env_note_and_tp(fcfg, monkeypatch, tmp_path):
+    from config import futures_streak_on, futures_tp_pct
+    assert (fcfg.futures_streak_hot_deep_size_pct, fcfg.futures_streak_hot_deep_tp_pct,
+            fcfg.futures_streak_hot_brake) == (100.0, 0.0, False)
+    wave = replace(fcfg, futures_max_positions=4, futures_leverage=3, futures_extra_deep_x=3.0, **HOT_DEEP)
+    wave.validate()
+    assert futures_streak_on(wave) and not futures_streak_on(fcfg)
+    for bad in (dict(futures_streak_hot_deep_size_pct=90.0), dict(futures_streak_hot_deep_size_pct=250.0),
+                dict(futures_streak_hot_deep_tp_pct=0.5), dict(futures_streak_hot_deep_tp_pct=31.0)):
+        with pytest.raises(ConfigError):
+            replace(wave, **bad).validate()
+    for key, val in (("FUTURES_STREAK_HOT_DEEP_SIZE_PCT", "120"), ("FUTURES_STREAK_HOT_DEEP_TP_PCT", "8"),
+                     ("FUTURES_STREAK_HOT_BRAKE", "true")):
+        monkeypatch.setenv(key, val)
+        assert EDITABLE[key].attr == key.lower()
+    p = fb.params_from_cfg(load_config(env_file=str(tmp_path / "x.env"), mode_override="paper"))
+    assert (p.streak_hot_deep_size_pct, p.streak_hot_deep_tp_pct, p.streak_hot_brake) == (120.0, 8.0, True)
+    assert not any("HOT_DEEP" in n for n in _setting_notes(wave))
+    note = [n for n in _setting_notes(replace(wave, futures_extra_deep_x=0.0)) if "HOT_DEEP" in n]
+    assert len(note) == 1 and "etkisiz" in note[0]
+    cfg = replace(wave, take_profit_pct=6.0, futures_small_tp_x=1.5, futures_small_tp_pct=5.0)
+    deep = {"tactic": 1.0, "drop_pct": 30.0, "thr_pct": 10.0}
+    assert futures_tp_pct(cfg, deep) == 6.0 and futures_tp_pct(cfg, {**deep, "hot_deep_tp": 8.0}) == 8.0
+    mild = {"tactic": 1.0, "drop_pct": 12.0, "thr_pct": 10.0, "hot_deep_tp": 8.0}
+    assert futures_tp_pct(cfg, mild) == 5.0                                     # Küçük çöküşte Kâr Al yine önce gelir
+
+
+UP7 = [(100, 107.5, 99.9, 107.0)] + [(107, 107.5, 106.5, 107.0)] * 40     # +%6'yı geçer, +%8'e ulaşmaz
+
+
+def hot_case(over, extra_ratio=3.5, loss_last=False):
+    """3 kazançlı (ya da 3 kazanç + 1 zarar) işlem kapanır, sonra ilk pozisyon ve derin ek pozisyon gelir."""
+    outs = [WIN, WIN, WIN] + ([LOSS] if loss_last else [])
+    sigs = [bt_sig(f"P{i}USDT", BASE_MS + i * 10 * MIN) for i in range(len(outs))]
+    t0 = BASE_MS + (len(outs) + 1) * 10 * MIN
+    first = bt_sig("AAAUSDT", t0)
+    extra = bt_sig("BBBUSDT", t0 + MIN)
+    for s in sigs + [first]:
+        s.metrics.update({"tactic": 1.0, "drop_pct": 11.0, "thr_pct": 10.0})
+    extra.metrics.update({"tactic": 1.0, "drop_pct": 10.0 * extra_ratio, "thr_pct": 10.0})
+    rows = {s.symbol: o for s, o in zip(sigs, outs)}
+    w = {(s.symbol, s.close_ms): window(rows.get(s.symbol, UP7 if s is extra else FLAT), start=s.close_ms)
+         for s in sigs + [first, extra]}
+    p = params(tp_pct=6.0, sl_pct=4.0, be_enabled=False, hold_min=30, max_positions=3, streak_trades=4,
+               extra_deep_x=3.0, **over)
+    res = fb.simulate(p, bt_data(), sigs + [first, extra], w)
+    return p, {t.symbol: t for t in res.trades}, res
+
+
+def test_engine_hot_deep_size_tp_and_brake():
+    _p, off, _r = hot_case(dict(streak_hot_size_pct=100.0, streak_cold_size_pct=50.0))     # Seri açık, sıcak derin kapalı
+    _p, on, _r = hot_case(dict(streak_cold_size_pct=50.0, streak_hot_deep_size_pct=120.0, streak_hot_deep_tp_pct=8.0))
+    assert on["BBBUSDT"].hot_deep and not off["BBBUSDT"].hot_deep and not on["AAAUSDT"].hot_deep
+    assert on["BBBUSDT"].margin / on["AAAUSDT"].margin == pytest.approx(1.2 * off["BBBUSDT"].margin / off["AAAUSDT"].margin)
+    assert off["BBBUSDT"].reason == "TP" and on["BBBUSDT"].reason != "TP"        # Kâr Al %6 doldu, %8 dolmadı
+    _p, shallow, _r = hot_case(dict(streak_cold_size_pct=50.0, streak_hot_deep_size_pct=120.0), extra_ratio=2.0)
+    assert not shallow["BBBUSDT"].hot_deep                                       # Derin değil: kural yok
+    brake = dict(streak_cold_size_pct=50.0, day_brake_pct=1.0, day_brake_size_pct=50.0)
+    _p, no_relief, _r = hot_case(brake, loss_last=True)
+    p_rel, relief, res = hot_case({**brake, "streak_hot_brake": True}, loss_last=True)
+    assert relief["BBBUSDT"].hot_brake and not no_relief["BBBUSDT"].hot_brake
+    assert relief["BBBUSDT"].margin / relief["AAAUSDT"].margin == pytest.approx(
+        2.0 * no_relief["BBBUSDT"].margin / no_relief["AAAUSDT"].margin)      # İlk pozisyona fren sürer
+    line = fb.streak_line(p_rel, res)
+    assert "sıcak seride (+%0.8 ve üstü) ek pozisyonlara 24 saat freni uygulanmaz" in line
+    assert line.endswith("0 sıcak derin ek pozisyon, 1 ek pozisyonda fren uygulanmadı")
+
+
+def test_hot_variant_rows(fcfg):
+    wave = replace(fcfg, futures_max_positions=4, futures_leverage=3, futures_extra_deep_x=3.0, **COLD)
+    rows = dict(fb.streak_rows(fb.params_from_cfg(wave), lambda **kw: kw))
+    assert rows["Sıcak seride derin ek ×%120 + Kâr Al %8, fren yok"] == {
+        "streak_hot_deep_size_pct": 120.0, "streak_hot_deep_tp_pct": 8.0, "streak_hot_brake": True}
+    on = dict(fb.streak_rows(fb.params_from_cfg(replace(wave, **HOT_DEEP)), lambda **kw: kw))
+    assert on["Sıcak seride derin ek kuralı kapalı"] == {"streak_hot_deep_size_pct": 100.0, "streak_hot_deep_tp_pct": 0.0}
+    assert on["Sıcak derin ekte Kâr Al %7 (şimdi %8)"] == {"streak_hot_deep_tp_pct": 7.0}
+    assert on["Sıcak seride ek pozisyona da fren"] == {"streak_hot_brake": False}
+
+
+def test_live_hot_deep_and_brake(fcfg, tmp_path):
+    bot, _fake, _notes, clock = live_bot(fcfg, tmp_path / "hot", [1.0] * 6, futures_extra_deep_x=3.0,
+                                         futures_day_brake_pct=10.0, futures_day_brake_size_pct=50.0, **HOT_DEEP)
+    bot.open_futures(signal("BTCUSDT"), clock.t)
+    deep = signal("ETHUSDT")
+    deep.metrics.update({"tactic": 1.0, "drop_pct": 35.0, "thr_pct": 10.0})
+    off, *_ = live_bot(fcfg, tmp_path / "off", [1.0] * 6, futures_extra_deep_x=3.0)
+    off.open_futures(signal("BTCUSDT"), clock.t)
+    plain = signal("ETHUSDT")
+    plain.metrics.update({"tactic": 1.0, "drop_pct": 35.0, "thr_pct": 10.0})
+    m_on, m_off = bot._entry_margin(deep, 30.0), off._entry_margin(plain, 30.0)
+    assert deep.metrics["hot_deep_size_pct"] == 120.0 and deep.metrics["hot_deep_tp"] == 8.0
+    assert m_on == pytest.approx(min(m_off * 1.2, 30.0 * bot.cfg.futures_margin_usage_pct / 100))
+    assert "Sıcak seri + derin çöküş: pozisyon ×%120, Kâr Al %8" in deep.note()
+    bot.state.capital_marks = [[clock.t - 3600, bot.state.capital * 1.25]]          # 24 saatin zirvesi %20 yukarıda
+    assert bot._brake_factor() == pytest.approx(0.5)
+    braked = signal("ETHUSDT")
+    braked.metrics.update({"tactic": 1.0, "drop_pct": 11.0, "thr_pct": 10.0})
+    bot._entry_margin(braked, 30.0)
+    assert braked.metrics.get("hot_brake") == 1.0 and "brake_size_pct" not in braked.metrics
+    assert "Sıcak seri: 24 saat freni bu ek pozisyona uygulanmadı" in braked.note()
+    cold, *_ = live_bot(fcfg, tmp_path / "cold", [-2.0] * 6, futures_extra_deep_x=3.0, futures_day_brake_pct=10.0,
+                        futures_day_brake_size_pct=50.0, **HOT_DEEP)
+    cold.open_futures(signal("BTCUSDT"), clock.t)
+    cold.state.capital_marks = [[clock.t - 3600, cold.state.capital * 1.25]]
+    sig = signal("ETHUSDT")
+    sig.metrics.update({"tactic": 1.0, "drop_pct": 35.0, "thr_pct": 10.0})
+    cold._entry_margin(sig, 30.0)
+    assert "hot_brake" not in sig.metrics and "hot_deep_tp" not in sig.metrics and sig.metrics["brake_size_pct"] == 50.0
