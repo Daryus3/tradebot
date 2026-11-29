@@ -3496,6 +3496,60 @@ Okuma:
   pozisyonun Kâr Al'ı (%8) pozisyon mesajında artık "küçük çöküş" diye değil "sıcak seri + derin çöküş" diye yazılıyor.
 - **Öneri:** `FUTURES_STREAK_HOT_BE_PCT=0.8`.
 
+#### Rapor 39 araştırması: rapordaki ▲ satırları, kuralların yeniden denetimi, yeni birleşimler (Kasım 2026)
+Taban: H14 (rapor 38 ayarı: H13 + sıcak seride ek pozisyonun başabaşı +%0.8), **4.000 USDT**, 10 çekiliş, her ayın 1'inde
+başlayan 71 hesap. Şimdiki: 12 ay ortanca +%5.711, %60'ı aşan düşüş 4, alt çeyrek +%2.638, kill-switch 0; canlıda ölçülen
+giriş dolumunda +%4.375 / 7.5 / +%2.394. **Yeni kural eklenmedi.**
+
+Sunucudaki rapor (rapor 12, tek çekiliş): A 7,42 milyon, 71 hesabın 12 ay ortancası +%6.898, %60'ı aşan düşüş 8,
+kill-switch 0. "Sıcak seride ek pozisyon başabaşı normal" satırı ▼ (+%185.302 → +%172.335): rapor 38 kuralı raporda da
+çalışıyor.
+
+**Rapordaki ▲ satırları 71 hesapla (rapordaki tek kural tablosu yalnız A'ya, tek çekilişe bakar):**
+
+| Ayar | A'da | 12 ay ortanca (eşleştirmeli) | Karar |
+|---|---|---|---|
+| Zarar Kes %5.25 (şimdi %4.75) | ▲ +%191.044 | 5/10, −%13; alt çeyrek 3/10 | Değişiklik yok |
+| Düşen bıçak: 7 günde %25 (şimdi %15) | ▲ +%190.776 | 0/10, −%506 | Kötü |
+| Soğuk seride ek boy %75 · soğuk taraf kapalı | ▲ +%190.812 · +%190.709 | 0/10 −%134 (%60+ +3) · 1/10 −%274 (%60+ +5.5) | Kötü |
+| Ek pozisyonlar ilkiyle eşit | ▲ +%194.394 | 0/10, −%3.018 (%60+ +9.5) | Çok kötü |
+
+A 2020'de başlayıp 2021'de emir defteri sınırına ulaşan tek bir hesap: pozisyonu büyüten değişiklikler orada ▲ görünüyor,
+bugün başlayan hesaplar için (71 hesap) ise kötü. Karar için 71 hesabın sonuçları esas alınmalı.
+
+**Kurallar seriyle birlikte hâlâ gerekli mi? (tek tek kapatınca, eşleştirmeli):**
+
+| Kapatılan kural | 12 ay ortanca | Karar |
+|---|---|---|
+| Ayı piyasası küçültmesi | 10/10 +%349, ama %60'ı aşan düşüş 4 → 13 ve bir çekilişte kill-switch | Kaldıraç gibi; kalsın |
+| Destek bölgesi · kalite küçültmesi · vadeli-spot büyütmesi | 0/10 −%255 · 4/10 −%81 · 0/10 −%289 | Kalsın |
+| Durulmuş küçültmesi · yalnız çöküş küçültmesi | 1/10 −%416 · 5/10 +%8 (%60+ +3.5) | Kalsın |
+| 24 saat freni | 3/10 −%159, %60+ +17.5 | Kalsın |
+
+**Ön eleme (H14 işlemleri, 0. ve 1. çekiliş):**
+
+| Fikir | Ölçü | Karar |
+|---|---|---|
+| Kademeli giriş: pozisyonun %30-50'si girişin %1-3 altına konan limit emirle | İşlem başı −%0.03 … −%0.09: en kârlı işlemler fiyat girişin altına inmeden dönüyor, onlar küçük boyla kalıyor | Elendi |
+| Yuva değiştirme: yuvalar doluyken gelen derin çöküş (oran ≥ 3) için en kötü / en eski açık pozisyonu kapatmak | 290 fırsat; değer ortalama +%0.04 … +%0.24, 2020-23'te eksi | Elendi |
+| Sıcak seride küçültmeye takılan işlemler | Ek pozisyon: ayı ×0.75 → +%1.74 / +%1.98 (küçültülmeyenler +%1.90 / +%1.74), durulmuş +%0.30 / +%0.03, kalite +%0.56 / +%0.65; ilk pozisyon: ayı +%0.69 / +%0.60 (küçültülmeyenler +%0.85) | Ayı küçültmesi sıcak seride gereksiz görünüyor → aşağıda denendi |
+| Sıcak serinin tazeliği (son kapanan işlemden beri geçen süre) | 1 günden eski sıcak seri de iyi (+%2.43 / +%2.19, az işlem) | Süre sınırı gerekmez |
+
+**Denenen birleşimler (eşleştirmeli):**
+
+| Fikir | 12 ay ortanca | Karar |
+|---|---|---|
+| Sıcak seride ilk pozisyona ayı küçültmesi yok | 9/10 +%127, alt çeyrek 9/10, %60+ ±0; canlı dolumda 7/10 +%106, %60+ +1; stres (0. çekiliş): kötümser stopta ortanca +%806 → +%637, kill-switch 10 → 13; canlı dolum + 3 kat kaymada +%4.448 → +%4.741 ama bir hesapta kill-switch | Eklenmedi: kazanç küçük, kötü durumda risk artıyor |
+| Sıcak seride ayı yok (ilk + ek) · sıcak eşiği +%1.2 / +%0.5 · küçültmenin yarısı | 9/10 +%120 (canlı 8/10 +%111, %60+ +2) · 6/10 +%76 · 9/10 +%174 (%60+ +1) · 7/10 +%90 | Aynı nedenle eklenmedi |
+| Ayı küçültmesi yalnız ilk pozisyona · sıcak ve orta seride ek pozisyona yok | 4/10 −%16 · 3/10 −%21 | Etkisiz |
+| Sıcak seride ek pozisyona kalite / destek küçültmesi yok · ayı + kalite + destek yok | 2/10 −%62 · 4/10 −%20 · 4/10 −%6 | Kötü / etkisiz |
+| Sıcak seride ilk pozisyona da 24 saat freni yok (ayı küçültmesi kaldırılarak da) | 3/10 −%159 · 2/10 −%78 | Kötü |
+| Derin ilk pozisyonda (oran ≥ 3) Kâr Al %8 / %7 · yalnız dalgada %8 | 5/10 −%133 / 5/10 +%49 · 5/10 −%22 | Etkisiz |
+| Dalgada ilk pozisyon (genişlik ≥ 8) başabaşı +%1.5 / +%0.8 (şimdi +%1.1) | 0/10 −%1.135 · 2/10 −%587 | Kötü |
+
+Sonuç: H14 ayarları yerinde. Bu yapıda kalan iyileştirmeler küçük (ortancada %2 civarı) ve kötü senaryoda risk
+getiriyor.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
