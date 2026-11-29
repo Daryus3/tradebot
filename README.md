@@ -3400,6 +3400,44 @@ Okuma:
 - **Öneri:** `FUTURES_STREAK_COLD_SIZE_PCT=25`, `FUTURES_STREAK_HOT_DEEP_SIZE_PCT=120`, `FUTURES_STREAK_HOT_DEEP_TP_PCT=8`,
   `FUTURES_STREAK_HOT_BRAKE=true`.
 
+#### Rapor 37 araştırması: seri kademeleri, kapasite ve ilk pozisyon (Kasım 2026)
+Taban: H13 (rapor 36 ayarı: seri + sıcak derin ek ×1.2 / Kâr Al %8 + sıcakta ek pozisyona fren yok + soğuk ek %25),
+**4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%5.632, %60'ı aşan düşüş 4,
+alt çeyrek +%2.352, kill-switch 0; canlıda ölçülen giriş dolumunda +%4.396 / 9 / +%1.691. **Yeni kural eklenmedi.**
+
+Sunucudaki rapor (rapor 10, tek çekiliş) H13'ü H12'ye göre 12 ay ortancası +%6.169 → +%6.246, %60'ı aşan düşüş 4 → 8
+gösteriyor; araştırmada da canlı dolumda düşüş biraz artıyordu (rapor 36: 6.5 → 9).
+
+**Ön eleme (H13 işlemleri, 0. çekiliş, işlem başı net):**
+
+| Ölçü | Kova | İşlem başı net |
+|---|---|---|
+| Ek pozisyon: son 5 işlemin ortalaması | < −%2 (147) · −%2 … −%1 (335) | **−%2.35** (zarar kes %54) · −%0.27 |
+| | −%1 … 0 · 0 … +%0.8 | +%0.23 · +%0.35 |
+| | +%0.8 … +%2 · +%2 … +%3.5 · ≥ +%3.5 (240) | +%0.85 · +%1.22 · **+%3.03** (Kâr Al %42) |
+| Sıcak seride ek pozisyon: dalganın ilk pozisyonundan beri | 0-15 dk (940) · 15-30 dk · 30-60 dk | **+%1.65** · +%0.63 · +%0.71 |
+| Sıcak seri yeni mi başladı (önceki işlemde sıcak değildi) | evet (242) · hayır (1.099) | +%1.34 · +%1.35 (fark yok) |
+
+| Fikir | 12 ay ortanca (eşleştirmeli) | Karar |
+|---|---|---|
+| Çok sıcak seride (≥ +%2 / ≥ +%3.5) ek pozisyon ×1.5 / ×2 · ikisi kademeli | +%5 · −%47 · −%56 | Etkisiz: mevcut sıcak kural farkı zaten topluyor |
+| Çok soğuk seride (< −%2) ek pozisyon ×0.1 | +%3 | Etkisiz |
+| Sıcak seride dalganın ilk 15 dk'sındaki ek pozisyon ×1.25 | +%101 (6/10) | Zayıf |
+| Çok sıcak seride ilk pozisyon ×1.2 · sıcak seri + BTC haftası düşüşte ek ×1.2 | +%40 · ±0 | Etkisiz |
+| Büyük hesapta (≥20.000 / 50.000 / 100.000 USDT) her sinyale +2 / +3 yuva | −%273 · −%188 · −%151 | Kötü |
+| Yalnız çöküşte (0-1 coin) hafif ilk pozisyona girmemek · ≤4 coinde ×0.5 | −%168 · −%171 | Kötü |
+| Dalgada (≥10 coin) ilk pozisyon ×1.2 | +%113, düşüş +4.5, bir çekilişte kill-switch | Kaldıraç gibi |
+| **Sıcak seride derin ek pozisyonda derinlik payı %20 / %25 / %30 (şimdi %12.5)** | **+%178 (9/10) / +%83 (10/10) / +%93**; A 6,96 → 7,45-7,85 milyon | Karışık (aşağıda) |
+
+**Derinlik payı.** A'da işlemlerin %74'ü emir defteri sınırına takılıyor: hesap büyüdükçe darboğaz boy değil kapasite. En
+iyi işlemlerde (sıcak seri + derin çöküş) sınırı gevşetmek normal maliyette 12 ay ortancasını, A'yı ve seçim / doğrulama
+yıllık getirisini artırıyor (kayma maliyeti büyüyen pozisyona göre sayılıyor), ama canlıda ölçülen dolumda 12 ay ortancası
+artmıyor (%20: +%4.349, 10 çekilişin 3'ünde iyi; %25: +%4.390). Bu yüzden eklenmedi.
+
+**Düşüşü azaltmak isteyenler için:** `FUTURES_STREAK_HOT_BRAKE=false` (sıcak seride ek pozisyonlara da fren). %60'ı aşan
+düşüş çekiliş başına 1.5 hesap azalıyor; bedeli 12 ay ortancasında normal maliyette −%233 (+%5.632 → +%5.260), canlıda
+−%263 (+%4.396 → +%4.123).
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
