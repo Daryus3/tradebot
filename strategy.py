@@ -2951,6 +2951,8 @@ class FuturesSignal:
             parts.append("Sıcak seri + derin çöküş: " + ", ".join(bits))
         if m.get("hot_brake"):
             parts.append("Sıcak seri: 24 saat freni bu ek pozisyona uygulanmadı")
+        if m.get("hot_be"):
+            parts.append(f"Sıcak seri: başabaş tetiği +%{m['hot_be']:g} (dalga dönerken ek pozisyona daha geniş alan)")
         if m.get("streak_size_pct") and m["streak_size_pct"] != 100:
             mood = "zararlar sürüyor" if m["streak_size_pct"] < 100 else "dalga dönüyor"
             parts.append(f"Seri: son {int(m.get('streak_n', 10))} işlemin ortalaması %{m.get('streak_avg', 0.0):+.2f} "

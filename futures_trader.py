@@ -1650,9 +1650,10 @@ class FuturesBot(TradingBot):
         margin_used = qty * entry / lev
         if self._free_cache is not None:             # Aynı taramadaki sıradaki giriş: bakiye bu girişin teminatı kadar az
             self._free_cache = (max(0.0, self._free_cache[0] - margin_used - fill.fee), self._free_cache[1])
-        # Faz 8: başka pozisyon açıkken açılan (ek) pozisyon kendi başabaş tetiğiyle izlenir (backtest: simulate_slots)
+        # Faz 8: başka pozisyon açıkken açılan (ek) pozisyon kendi başabaş tetiğiyle izlenir (backtest: simulate_slots);
+        # sıcak seride ek pozisyon FUTURES_STREAK_HOT_BE_PCT ile (girişte metrics["hot_be"])
         n_open = sum(1 for p in self.state.positions.values() if p.futures and p.symbol != symbol)
-        be_trigger = futures_be_trigger(cfg, n_open)
+        be_trigger = futures_be_trigger(cfg, n_open, sig.metrics)
         pos = Position(symbol=symbol, base_asset=symbol[:-4], qty=qty, entry_price=entry,
                        cost_usdt=margin_used + fill.fee, opened_at=now if opened_at is None else opened_at,
                        buy_fee_usdt=fill.fee,
@@ -1855,6 +1856,8 @@ class FuturesBot(TradingBot):
                     factor *= cfg.futures_streak_hot_deep_size_pct / 100
                 if cfg.futures_streak_hot_deep_tp_pct > 0:
                     sig.metrics["hot_deep_tp"] = cfg.futures_streak_hot_deep_tp_pct    # Kâr Al: futures_tp_pct
+            if hot and cfg.futures_streak_hot_be_pct > 0 and cfg.breakeven_enabled:
+                sig.metrics["hot_be"] = cfg.futures_streak_hot_be_pct   # Sıcak seride başabaş tetiği: futures_be_trigger
         used = sum(p.margin_usdt for p in opened)
         share = futures_slot_share(cfg, len(opened))        # Faz 5: 1/N; Faz 6: ilk büyük, ekler küçük
         if opened and cfg.futures_extra_size_pct < 100:

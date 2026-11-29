@@ -524,9 +524,16 @@ def futures_breadth_on(cfg) -> bool:
             or int(getattr(cfg, "futures_wave_hold_minutes", 0)) > 0)       # Faz 9: dalgada ilk pozisyon zaman stopu
 
 
-def futures_be_trigger(cfg, n_open: int) -> float:
+def futures_be_trigger(cfg, n_open: int, metrics: Optional[dict] = None) -> float:
     """Yeni pozisyonun başabaş tetiği (fiyat %): ana ayar; Faz 8 açıksa (FUTURES_EXTRA_BE_TRIGGER_PCT > 0) ve pozisyon
-    dalga modunda başka pozisyon açıkken açılıyorsa (ek pozisyon, n_open ≥ 1) o değer. Canlı bot ve backtest ortak."""
+    dalga modunda başka pozisyon açıkken açılıyorsa (ek pozisyon, n_open ≥ 1) o değer. Sıcak seride ek pozisyonda
+    (girişte metrics["hot_be"], FUTURES_STREAK_HOT_BE_PCT) her durumda o değer. Canlı bot ve backtest ortak."""
+    hot = metrics.get("hot_be") if metrics else None
+    try:
+        if hot is not None and float(hot) > 0 and n_open >= 1:
+            return float(hot)
+    except (TypeError, ValueError):
+        pass
     extra = float(getattr(cfg, "futures_extra_be_trigger_pct", 0.0))
     if extra > 0 and n_open >= 1 and int(getattr(cfg, "futures_max_positions", 1)) > 1:
         return extra
@@ -595,12 +602,14 @@ def extra_depth_skip(x: float, n_open: int, metrics) -> bool:
 
 
 def futures_streak_on(cfg) -> bool:
-    """Seri kuralının bir parçası açık mı (FUTURES_STREAK_*: soğuk / sıcak boy, sıcak derin ek, sıcakta fren)."""
+    """Seri kuralının bir parçası açık mı (FUTURES_STREAK_*: soğuk / sıcak boy, sıcak derin ek, sıcakta fren, sıcakta ek
+    pozisyonun başabaş tetiği)."""
     return (float(getattr(cfg, "futures_streak_cold_size_pct", 100.0)) < 100
             or float(getattr(cfg, "futures_streak_hot_size_pct", 100.0)) > 100
             or float(getattr(cfg, "futures_streak_hot_deep_size_pct", 100.0)) > 100
             or float(getattr(cfg, "futures_streak_hot_deep_tp_pct", 0.0)) > 0
-            or bool(getattr(cfg, "futures_streak_hot_brake", False)))
+            or bool(getattr(cfg, "futures_streak_hot_brake", False))
+            or float(getattr(cfg, "futures_streak_hot_be_pct", 0.0)) > 0)
 
 
 def futures_tp_pct(cfg, metrics) -> float:
@@ -1156,6 +1165,8 @@ class Config:
     futures_streak_hot_deep_size_pct: float = 100.0
     futures_streak_hot_deep_tp_pct: float = 0.0
     futures_streak_hot_brake: bool = False
+    # Sıcak seride ek pozisyonun başabaş tetiği (fiyat %; 0 = kapalı): ek pozisyon dalga dönerken daha geniş alanla izlenir
+    futures_streak_hot_be_pct: float = 0.0
     # Sermaye koruması (bkz. futures_guard_factor): toplam zarar bota verilen sermayenin %X'i iken pozisyon boyu %Y
     futures_guard_pct: float = 0.0         # Başlangıç sermayesine göre zarar eşiği (%; 0 = kapalı)
     futures_guard_size_pct: float = 60.0   # Eşik aşılınca yeni pozisyonların büyüklüğü (%)
@@ -1593,6 +1604,13 @@ class Config:
         if not (self.futures_streak_hot_deep_tp_pct == 0 or 1 <= self.futures_streak_hot_deep_tp_pct <= 30):
             errors.append("FUTURES_STREAK_HOT_DEEP_TP_PCT 0 (kapalı) ya da 1-30 olmalı (sıcak seride derin ek pozisyonun "
                           "Kâr Al'ı, fiyat %)")
+        if not 0 <= self.futures_streak_hot_be_pct <= 10:
+            errors.append("FUTURES_STREAK_HOT_BE_PCT 0 (kapalı) ile 10 arasında olmalı (sıcak seride ek pozisyonun "
+                          "başabaş tetiği, fiyat %)")
+        elif (0 < self.futures_streak_hot_be_pct <= self.breakeven_floor_pct and self.breakeven_enabled
+              and is_futures(self.strategy)):
+            errors.append(f"FUTURES_STREAK_HOT_BE_PCT ({self.futures_streak_hot_be_pct:g}) başabaş tabanından "
+                          f"(BREAKEVEN_FLOOR_PCT={self.breakeven_floor_pct:g}) büyük olmalı")
         if not 100 <= self.futures_streak_hot_size_pct <= 200:
             errors.append("FUTURES_STREAK_HOT_SIZE_PCT 100-200 arasında olmalı (sıcak seride ek pozisyon büyüklüğü %; "
                           "100 = kapalı)")
@@ -1936,6 +1954,7 @@ def load_config(env_file: Optional[str] = None, mode_override: Optional[str] = N
         futures_streak_hot_deep_size_pct=_env_float("FUTURES_STREAK_HOT_DEEP_SIZE_PCT", 100.0),
         futures_streak_hot_deep_tp_pct=_env_float("FUTURES_STREAK_HOT_DEEP_TP_PCT", 0.0),
         futures_streak_hot_brake=_env_bool("FUTURES_STREAK_HOT_BRAKE", False),
+        futures_streak_hot_be_pct=_env_float("FUTURES_STREAK_HOT_BE_PCT", 0.0),
         futures_extra_deep_size_pct=_env_float("FUTURES_EXTRA_DEEP_SIZE_PCT", 150.0),
         futures_cushion_x=_env_float("FUTURES_CUSHION_X", 0.0),
         futures_cushion_size_pct=_env_float("FUTURES_CUSHION_SIZE_PCT", 112.5),
@@ -2162,6 +2181,9 @@ def _setting_notes(cfg: Config) -> List[str]:
         hot_deep = cfg.futures_streak_hot_deep_size_pct > 100 or cfg.futures_streak_hot_deep_tp_pct > 0
         if hot_deep and cfg.futures_extra_deep_x <= 0:
             notes.append("FUTURES_STREAK_HOT_DEEP_* etkisiz: derin ek pozisyon eşiği (FUTURES_EXTRA_DEEP_X) kapalı.")
+        if cfg.futures_streak_hot_be_pct > 0 and not cfg.breakeven_enabled:
+            notes.append(f"FUTURES_STREAK_HOT_BE_PCT={cfg.futures_streak_hot_be_pct:g} etkisiz: başabaş kapalı "
+                         f"(BREAKEVEN_ENABLED=false).")
         if cfg.futures_fall7_btc_pct > 0 and (cfg.futures_fall7_pct <= 0 or cfg.futures_fall7_exempt_x <= 0):
             notes.append(f"FUTURES_FALL7_BTC_PCT={cfg.futures_fall7_btc_pct:g} etkisiz: düşen bıçak kuralı "
                          f"(FUTURES_FALL7_PCT) ve sert çöküş sınırı (FUTURES_FALL7_EXEMPT_X) açık olmalı.")

@@ -119,7 +119,8 @@ def test_variant_rows(fcfg):
     assert got["Soğuk seri: ortalama < −%1.5 (şimdi −%1)"] == {"streak_cold_pct": -1.5}
     assert got["Soğuk seride ek boy %35 (şimdi %50)"] == {"streak_cold_size_pct": 35.0}
     assert got["Seride sıcak taraf kapalı"] == {"streak_hot_size_pct": 100.0}
-    assert got["Sıcak seride ek boy %150 (şimdi %125)"] == {"streak_hot_size_pct": 150.0} and len(got) == 7
+    assert got["Sıcak seride ek boy %150 (şimdi %125)"] == {"streak_hot_size_pct": 150.0}
+    assert got["Sıcak seride ek pozisyon başabaşı +%0.8"] == {"streak_hot_be_pct": 0.8} and len(got) == 8  # Rapor 38
     assert fb.streak_rows(fb.params_from_cfg(fcfg), lambda **kw: kw) == []        # Tek pozisyonda satır yok
 
 

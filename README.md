@@ -3438,6 +3438,64 @@ artmıyor (%20: +%4.349, 10 çekilişin 3'ünde iyi; %25: +%4.390). Bu yüzden e
 düşüş çekiliş başına 1.5 hesap azalıyor; bedeli 12 ay ortancasında normal maliyette −%233 (+%5.632 → +%5.260), canlıda
 −%263 (+%4.396 → +%4.123).
 
+#### Rapor 38 araştırması: seriye göre başabaş (Kasım 2026)
+Taban: H13 (rapor 36 ayarı; rapor 37 kural eklemedi), **4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71 hesap.
+Şimdiki: 12 ay ortanca +%5.632, %60'ı aşan düşüş 4, alt çeyrek +%2.352, kill-switch 0; canlıda ölçülen giriş dolumunda
++%4.396 / 9 / +%1.691. Bu turda seri (son işlemlerin sonucu) çıkış kurallarıyla birleştirildi (şimdiye dek yalnız boyu ve
+freni değiştiriyordu) ve iki yeni ölçü denendi.
+
+**Ön eleme (H13 işlemleri, 0. ve 1. çekiliş):**
+
+| Fikir | Ölçü | Karar |
+|---|---|---|
+| Canlı seri: ek pozisyon açılırken açık pozisyonların anlık kâr / zararı | Ek pozisyonun işlem başı neti açık pozisyonların ortalamasına göre: −%4 … −%2 → +%0.71 / +%0.74, −%1 … 0 → +%0.33 / +%0.32, 0 … +%1 → +%0.60 / +%0.77, ≥ +%2 → +%0.48 / +%0.44 | Elendi: U biçimli, seriye ek bilgi vermiyor |
+| Ortak çıkış: bir pozisyon kapanınca açık diğerlerini piyasa emriyle kapatmak | Etkilenen pozisyon başına fiyat farkı: Kâr Al'dan sonra −%1.34 / −%1.31, zarar kesten sonra −%0.28 / −%0.02, başabaştan sonra −%0.56 / −%0.63 | Elendi |
+| Ortak çıkış: diğerlerinin stopunu girişe çekmek | −%0.03 … −%0.06 | Elendi |
+
+| Fikir | 12 ay ortanca (eşleştirmeli) | Karar |
+|---|---|---|
+| **Sıcak seride ek pozisyonun başabaşı +%0.6 / +%0.7 / +%0.8 / +%0.9 / +%1.0 (şimdi +%0.4)** | 8/10 +%110 · 8/10 +%131 · **8/10 +%466 (alt çeyrek 9/10)** · 8/10 +%274 · 8/10 +%236 | **Eklendi (+%0.8)** |
+| Aynı kural yalnız hafif ek (düşüş < eşik ×3) · yalnız derin ek pozisyonda | 9/10 +%270 · 4/10 −%36 | Kazanç hafif ek pozisyonlardan |
+| Soğuk seride ek başabaşı +%0.25 · orta seride +%0.6 · sıcakta ilk pozisyon +%1.5 | 5/10 +%14 · 6/10 +%90 · 0/10 −%340 | Etkisiz / kötü |
+| Sıcak ek: başabaş tabanı +%0.3 (şimdi +%0.15) · Kâr Al %7 | 0/10 −%825 · 4/10 −%51 | Kötü |
+| +%0.8 ile birlikte: taban 0 · zaman stopu 60 dk · zarar kes %6 / %4 · derin Kâr Al %10 | 8/10 +%283 · 7/10 +%157 · 8/10 +%409 (düşüş +3) / 6/10 +%293 · 8/10 +%249 | Daha iyi değil |
+| +%0.8, sıcak eşiği +%1.2 / +%0.5 (şimdi +%0.8) | 7/10 +%454 / 8/10 +%416 | Komşular iyi |
+| Derin ek pozisyonda (seriye bakmadan) başabaş +%0.8 | 6/10 +%65 | Zayıf |
+| Ek başabaşı coinin oynaklığına göre (sakin %0.3, oynak %0.6) · sıcakta oynaklığa göre %0.6-1.0 | 0/10 −%300 · 7/10 +%279 | Kötü / zayıf |
+| Oynak coinde Kâr Al %7, sakinde %5 · yalnız oynakta %7 | 3/10 −%74 · 5/10 +%3 | Etkisiz |
+| +%0.8 ile birlikte sıcak ek boy %150 · soğuk ek %35 · sıcak derin ×1.3 | 9/10 +%385 (düşüş +3) · 8/10 +%347 · 9/10 +%381 | Mevcut ayarlar yerinde |
+
+| Ayar | Normal maliyet: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli | Canlı dolum: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli |
+|---|---|---|---|---|
+| Şimdiki (H13) | +%5.632 / 4 / +%2.352 | – | +%4.396 / 9 / +%1.691 | – |
+| **H13 + sıcak ek başabaşı +%0.8 (resmi motor)** | **+%5.711 / 4 / +%2.638** | **8/10, +%466, alt çeyrek 9/10, %60+ +1** | **+%4.375 / 7.5 / +%2.394**, zararda 0.5 → 0 | **8/10, +%231, alt çeyrek 10/10 (+%743), %60+ ±0** |
+| +%0.7 · +%0.9 | +%5.799 · +%5.806 | 8/10 +%131 · 8/10 +%274 | +%4.458 · +%4.535 | 8/10 +%117 (10/10) · 7/10 +%211 (9/10) |
+
+| Stres (0. çekiliş, 71 hesap) | Şimdiki (H13) | + sıcak ek başabaşı +%0.8 |
+|---|---|---|
+| Kötümser stop dolumu (en kötü durum) | ortanca +%631, alt çeyrek +%52, zararda 15, %60+ 52, kill 10 | +%806, +%41, 15, 51, 10 |
+| 3 kat kayma | +%4.786, +%1.721, zararda 1, %60+ 19, kill 0 | +%4.816, +%1.746, 2, 21, 0 |
+| Canlı dolum + 3 kat kayma | +%4.742, +%1.347, zararda 2, %60+ 23, kill 0 | +%4.448, +%1.411, 2, 27, 0 |
+
+Okuma:
+- **Neden işliyor:** dalga dönerken (sıcak seri) hafif ek pozisyonlar +%0.4'te başabaşa geçip tabanda (+%0.15) kapanıyor,
+  fiyat sonra Kâr Al'a gidiyordu. Tetik +%0.8 olunca bu erken çıkışlar azalıyor. Tabanı yükseltmek (+%0.3) çok kötü: sıcak
+  seride ek pozisyon daha az değil daha çok alan istiyor. Derin ek pozisyonlarda (Kâr Al zaten %8) fayda yok.
+- A (2020'de başlayan tek hesap) 10 çekilişin hepsinde daha büyük (normal 6,96 → 7,27 milyon; canlı 6,13 → 6,52); seçim /
+  doğrulama yıllık getirisi +562 / +577 → +568 / +589; 3 kat kaymada +506 → +528.
+- Canlı dolumda 12 ay ortancası yerinde kalıyor (+%4.396 → +%4.375; eşleştirmeli 10 çekilişin 8'inde iyi, +%231), alt
+  çeyrek ise 10 çekilişin hepsinde iyi (+%1.691 → +%2.394): kazanç en çok kötü başlangıçlarda. %60'ı aşan düşüş canlıda
+  9 → 7.5, normal maliyette çekiliş başına +1.
+- Stres testinde kötümser stopta ortanca +%631 → +%806 (kill-switch 10 → 10); 3 kat kaymada aynı. Canlı dolum + 3 kat
+  kaymadaki gerileme 0. çekilişe özgü: canlı dolumda kuralın geride kaldığı iki çekilişten biri (−%324; diğer sekizinde iyi).
+- Resmi motor araştırma kancasıyla aynı sonucu veriyor (+%5.711 / canlı +%4.375).
+- **Eklenen ayar:** `FUTURES_STREAK_HOT_BE_PCT` (0 = kapalı). "Sıcak" = son işlemlerin ortalaması ≥
+  `FUTURES_STREAK_HOT_PCT`; ilk pozisyona ve soğuk / orta seriye uygulanmaz; başabaş kapalıysa etkisiz. Telegram: 🌊 Dalga
+  modu → 🔓. Pozisyon mesajında "Sıcak seri: başabaş tetiği +%0.8 …" satırı ve başabaş kalkanı fiyatı; backtest başlığındaki
+  🔥 satırında sayısı, tek kural tablosunda çevre satırları (+%0.6 / +%1.0 / kapalı). Aynı sürümde: sıcak seride derin ek
+  pozisyonun Kâr Al'ı (%8) pozisyon mesajında artık "küçük çöküş" diye değil "sıcak seri + derin çöküş" diye yazılıyor.
+- **Öneri:** `FUTURES_STREAK_HOT_BE_PCT=0.8`.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
@@ -3600,9 +3658,9 @@ karar için ortancaya ve en kötüye bakın. Çıkış taraması her gün dengel
   şartı (`FUTURES_FALL7_BTC_FIRST_X`) açıksa o yüzden atlanan ilk pozisyon sinyali sayısı da. A, B ve C aynı kuralı
   kullanır.
 - **🔥 Seri satırı** (rapor başlığında, `FUTURES_STREAK_*` açıkken, dalga modunda): son kapanan işlemlerin ortalamasına göre
-  küçük (soğuk seri) ve büyük (sıcak seri) açılan ek pozisyon sayısını (A) gösterir; sıcak seride derin ek pozisyon ve fren
-  kuralları açıksa onların sayısı da yazılır. Kapanan işlemin neti emir defteri kayması dahil sayılır (canlıdaki gibi). A,
-  B ve C aynı kuralı kullanır.
+  küçük (soğuk seri) ve büyük (sıcak seri) açılan ek pozisyon sayısını (A) gösterir; sıcak seride derin ek pozisyon, fren
+  ve başabaş (`FUTURES_STREAK_HOT_BE_PCT`) kuralları açıksa onların sayısı da yazılır. Kapanan işlemin neti emir defteri
+  kayması dahil sayılır (canlıdaki gibi). A, B ve C aynı kuralı kullanır.
 - **🔱 Derin ek pozisyon satırı** (rapor başlığında, `FUTURES_EXTRA_DEEP_X` açıkken, dalga modunda): başka pozisyon
   açıkken düşüşü çöküş eşiğinin X katı ya da fazlası olan çöküşte büyük boyla açılan işlem sayısını (A) gösterir. A, B ve
   C aynı kuralı kullanır.

@@ -638,7 +638,8 @@ class Messages:
             tp_pct = float(pos.metrics.get("tp_pct", cfg.take_profit_pct))
         except (TypeError, ValueError):
             tp_pct = float(cfg.take_profit_pct)
-        tp_note = ", küçük çöküş" if abs(tp_pct - cfg.take_profit_pct) > 1e-9 else ""
+        tp_note = ("" if abs(tp_pct - cfg.take_profit_pct) <= 1e-9
+                   else ", küçük çöküş" if tp_pct < cfg.take_profit_pct else ", sıcak seri + derin çöküş")
         return (
             f"{icon} <b>POZİSYON AÇILDI</b> — <b>{esc(pos.symbol)}</b> {tag}\n{LINE}\n"
             f"🏷️ Giriş: {fmt_price(pos.entry_price)} | 🪙 {fmt_qty(pos.qty)} {esc(pos.base_asset)}\n"

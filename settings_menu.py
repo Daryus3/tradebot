@@ -101,6 +101,7 @@ STREAK_COLD_SIZE_CHOICES = (100, 75, 50, 35)   # Seri: soğuk seride ek pozisyon
 STREAK_HOT_SIZE_CHOICES = (100, 125, 150)      # Seri: sıcak seride ek pozisyon boyu % (100 = kapalı)
 STREAK_HOT_DEEP_SIZE_CHOICES = (100, 120, 150)  # Sıcak seride derin ek pozisyonun ek boyu % (rapor 36)
 STREAK_HOT_DEEP_TP_CHOICES = (0, 7, 8, 9)       # Sıcak seride derin ek pozisyonun Kâr Al'ı % (0 = kapalı)
+STREAK_HOT_BE_CHOICES = (0, 0.6, 0.8, 1.0)       # Sıcak seride ek pozisyonun başabaş tetiği % (0 = kapalı; rapor 38)
 PAGE_TEXT_MAX = 3800        # Telegram mesajı 4096 karakter (gönderici 4000'de keser); açıklamalar sığdığı kadar eklenir
 BASIS_SIZE_CHOICES = (100, 130, 150)       # Vadeli-spot farkına göre boy (rapor 17 araştırması, 22 Kasım)
 BASIS_DEEP_CHOICES = (0.3, 0.5, 0.7)
@@ -500,6 +501,9 @@ PAGES: Dict[str, Page] = {
             per_row=4),
         Row("FUTURES_STREAK_HOT_BRAKE", name="🚦 Sıcak seride ek pozisyona 24 saat freni uygulama",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1),
+        Row("FUTURES_STREAK_HOT_BE_PCT", icon="🔓", values=STREAK_HOT_BE_CHOICES,
+            fmt=_off("sıcak ek: normal başabaş", lambda v: f"sıcak ek: başabaş +%{v:g}"),
+            show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.breakeven_enabled, per_row=4),
         Row("FUTURES_LEVERAGE", icon="⚡", values=(2, 3, 4), fmt=lambda v: f"{v}x",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1, per_row=3),
         Row("FUTURES_EXTRA_SIZE_PCT", icon="📏", values=(100, 50, 25, 16.7), fmt=lambda v: "ek: eşit" if float(v) >= 100
@@ -1185,6 +1189,8 @@ class SettingsMenu:
                 parts.append("sıcak derin ek: " + ", ".join(bits))
             if cfg.futures_streak_hot_brake:
                 parts.append("sıcakta ek pozisyona fren yok")
+            if cfg.futures_streak_hot_be_pct > 0 and cfg.breakeven_enabled:
+                parts.append(f"sıcakta ek pozisyon başabaşı +%{cfg.futures_streak_hot_be_pct:g}")
             now = f" | şu an %{avg:+.2f}" if avg is not None else " | şu an yeterli işlem yok"
             lines.append(f"🔥 Seri: son {cfg.futures_streak_trades} işlemin ortalaması " + ", ".join(parts) + now)
         if cfg.futures_basis_size_pct != 100:
