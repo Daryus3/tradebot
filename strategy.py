@@ -2913,7 +2913,8 @@ class FuturesSignal:
             parts.append(f"Sinyal kalitesi zayıf (puan {m.get('quality', 0.0):.2f}, en zayıf "
                          f"%{m.get('quality_cut_pct', 60):g}): pozisyon %{m['quality_size_pct']:g}")
         if m.get("depth_cap"):
-            parts.append((f"Derinliğe göre boy: pozisyon {m['depth_cap']:,.0f} USDT ile sınırlı (±%1 içinde alış "
+            deep = f"derin çöküş: %{m['depth_deep_pct']:g}; " if m.get("depth_deep_pct") else ""
+            parts.append((f"Derinliğe göre boy: pozisyon {m['depth_cap']:,.0f} USDT ile sınırlı ({deep}±%1 içinde alış "
                           f"{m.get('depth_bid', 0):,.0f} / satış {m.get('depth_ask', 0):,.0f} USDT)").replace(",", "."))
         if m.get("dd_size_pct") and m["dd_size_pct"] < 100:
             parts.append(f"Düşüşte küçültme: sermaye zirvenin %{m.get('dd_pct', 0):g} altında, pozisyon "

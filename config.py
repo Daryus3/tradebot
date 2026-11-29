@@ -651,7 +651,8 @@ BE_REENTRY_DROP_KEYS = frozenset((
     "fall7_size_pct", "fall7_exempt", "depth_cap", "depth_bid", "depth_ask", "deep_size_pct", "deep_ratio",
     "dd_size_pct", "dd_pct", "cushion_x", "cushion_size_pct", "brake_size_pct", "brake_pct", "bounce_size_pct",
     "bounce_calm", "bear_size_pct", "bear_days", "basis_size_pct", "be_trigger", "be_floor", "tp_pct", "sl_pct",
-    "hold_min", "extra", "be_re", "re_tp", "re_sl", "re_hold", "re_be", "re_floor", "re_size_pct", "reentry"))
+    "hold_min", "extra", "be_re", "re_tp", "re_sl", "re_hold", "re_be", "re_floor", "re_size_pct", "reentry",
+    "depth_deep_pct"))
 
 
 def be_reentry_ok(x: float, was_extra: bool, metrics, reentered: bool) -> bool:
@@ -772,6 +773,24 @@ def futures_brake_factor(cfg, capital: float, peak24: float) -> float:
 #       büyüyünce kayma yüzünden eriyor; %10 + öncelik 1 milyon USDT'lik hesapta +1,06 milyon (yıllık ~275 bin).
 #   FUTURES_BACKTEST_DEPTH = backtestte büyük pozisyonların emir defteri kayması (2023'ten itibaren Binance'in ölçülen
 #       derinliği, öncesi hacimden tahmin; ilk çalıştırmada ~1 GB indirilir). false = eski hesap (kayma büyüklükten bağımsız).
+#   FUTURES_DEPTH_CAP_DEEP_PCT = derin çöküşte derinlik sınırı (rapor 42 araştırması, 29 Kasım; 0 = kapalı):
+#       çöküşün düşüşü eşiğin FUTURES_DEPTH_DEEP_X katı ve üstündeyse pozisyon ±%1 içindeki küçük tarafın bu yüzdesiyle
+#       sınırlı (diğer sinyallerde FUTURES_DEPTH_CAP_PCT). Derin çöküşün işlem başı kazancı büyük, daha çok kaymayı göze
+#       almaya değer. Kapasite önceliği (aynı taramadaki sinyallerin sırası) ana yüzdeyle karar verir. Ayrıntı README
+#       "Rapor 42".
+def depth_cap_pct_for(base_pct: float, deep_pct: float, deep_x: float, metrics) -> float:
+    """Sinyalin derinlik sınırı yüzdesi (FUTURES_DEPTH_CAP_PCT / _DEEP_PCT / FUTURES_DEPTH_DEEP_X): derinliğe göre boy
+    kapalıysa 0; derin çöküş kuralı açıkken çöküşün düşüşü eşiğin deep_x katı ve üstündeyse deep_pct, yoksa ana yüzde
+    (ek modül sinyalinde oran yok: ana yüzde). Canlı bot ve backtest ortak."""
+    if base_pct <= 0:
+        return 0.0
+    if deep_pct > 0:
+        r = crash_ratio(metrics)
+        if r == r and r >= deep_x:
+            return float(deep_pct)
+    return float(base_pct)
+
+
 def futures_dd_factor(cfg, capital: float, peak: float) -> float:
     """dd_scale_factor, ayarlardaki FUTURES_DD_SCALE_PCT / FUTURES_DD_SCALE_SIZE_PCT ile."""
     return dd_scale_factor(float(getattr(cfg, "futures_dd_scale_pct", 0.0) or 0.0),
@@ -1231,6 +1250,9 @@ class Config:
     futures_support_zone_pct: float = 5.0    # Dibin en fazla % kaç altı bölge sayılır
     # Derinliğe göre boy (bkz. futures_dd_factor üstündeki açıklama): ±%1 içindeki küçük tarafın yüzdesi (0 = kapalı)
     futures_depth_cap_pct: float = 0.0
+    # Derin çöküşte derinlik sınırı (bkz. depth_cap_pct_for): düşüş ≥ eşik × X olan çöküşte %Y (0 = kapalı)
+    futures_depth_cap_deep_pct: float = 0.0
+    futures_depth_deep_x: float = 2.0
     futures_backtest_depth: bool = True    # Backtest: büyük pozisyonların emir defteri kayması (ölçülen derinlik)
     futures_leverage: int = 2             # Kaldıraç 1-20; her girişten hemen önce Binance'te ayarlanır
     futures_margin_usage_pct: float = 95.0  # Serbest bakiyenin teminata giden yüzdesi (bileşik; kalan pay komisyon için)
@@ -1697,6 +1719,11 @@ class Config:
             errors.append("FUTURES_DAY_BRAKE_SIZE_PCT 10-100 arasında olmalı (frendeki pozisyon büyüklüğü %; 100 = tam)")
         if not (self.futures_depth_cap_pct == 0 or 1 <= self.futures_depth_cap_pct <= 50):
             errors.append("FUTURES_DEPTH_CAP_PCT 0 (kapalı) ya da 1-50 olmalı (emir defterinde ±%1 içindeki küçük tarafın %'si)")
+        if not (self.futures_depth_cap_deep_pct == 0 or 1 <= self.futures_depth_cap_deep_pct <= 50):
+            errors.append("FUTURES_DEPTH_CAP_DEEP_PCT 0 (kapalı) ya da 1-50 olmalı (derin çöküşte emir defterinde ±%1 "
+                          "içindeki küçük tarafın %'si)")
+        if not 1.05 <= self.futures_depth_deep_x <= 10:
+            errors.append("FUTURES_DEPTH_DEEP_X 1.05-10 arasında olmalı (derin çöküş: düşüş eşiğin en az kaç katı)")
         if self.futures_universe_mode not in FUTURES_UNIVERSE_MODES:
             errors.append("FUTURES_UNIVERSE_MODE şunlardan biri olmalı: " + ", ".join(FUTURES_UNIVERSE_MODES))
         if self.futures_confirm not in FUTURES_CONFIRMS:
@@ -2022,6 +2049,8 @@ def load_config(env_file: Optional[str] = None, mode_override: Optional[str] = N
         futures_support_days=_env_int("FUTURES_SUPPORT_DAYS", 30),
         futures_support_zone_pct=_env_float("FUTURES_SUPPORT_ZONE_PCT", 5.0),
         futures_depth_cap_pct=_env_float("FUTURES_DEPTH_CAP_PCT", 0.0),
+        futures_depth_cap_deep_pct=_env_float("FUTURES_DEPTH_CAP_DEEP_PCT", 0.0),
+        futures_depth_deep_x=_env_float("FUTURES_DEPTH_DEEP_X", 2.0),
         futures_backtest_depth=_env_bool("FUTURES_BACKTEST_DEPTH", True),
         futures_leverage=_env_int("FUTURES_LEVERAGE", 2),
         futures_margin_usage_pct=_env_float("FUTURES_MARGIN_USAGE_PCT", 95.0),
@@ -2246,6 +2275,9 @@ def _setting_notes(cfg: Config) -> List[str]:
             notes.append(f"FUTURES_BE_REENTRY_X={cfg.futures_be_reentry_x:g} etkisiz: yeniden giriş dalga modunda "
                          f"(FUTURES_MAX_POSITIONS > 1), başabaş açıkken ve piyasa emriyle girişte (FUTURES_ENTRY_ORDER="
                          f"market) çalışır.")
+        if cfg.futures_depth_cap_deep_pct > 0 and cfg.futures_depth_cap_pct <= 0:
+            notes.append(f"FUTURES_DEPTH_CAP_DEEP_PCT={cfg.futures_depth_cap_deep_pct:g} etkisiz: derinliğe göre boy "
+                         f"kapalı (FUTURES_DEPTH_CAP_PCT=0).")
         if cfg.futures_streak_hot_be_pct > 0 and not cfg.breakeven_enabled:
             notes.append(f"FUTURES_STREAK_HOT_BE_PCT={cfg.futures_streak_hot_be_pct:g} etkisiz: başabaş kapalı "
                          f"(BREAKEVEN_ENABLED=false).")

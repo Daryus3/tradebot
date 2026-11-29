@@ -248,9 +248,11 @@ def test_params_report_lines_variant_rows_and_attach(fcfg, monkeypatch, tmp_path
     monkeypatch.setattr(fb, "evaluate", lambda p, *a, **k: p)
     got = dict(fb.size_variant_rows(on, lambda **o: fb.params_from_cfg(on, **o), depth=True))
     assert got["Derinliğe göre boy kapalı"].depth_cap_pct == 0
-    assert got["Derinliğe göre boy %7.5 (şimdi %10)"].depth_cap_pct == 7.5 and "Derinliğe göre boy %10 (şimdi %10)" not in got
+    assert got["Derinliğe göre boy %15 (şimdi %10)"].depth_cap_pct == 15
+    assert "Derinliğe göre boy %10 (şimdi %10)" not in got
+    assert got["Derinliğe göre boy %20 (şimdi %10)"].depth_cap_pct == 20 and got["Derinliğe göre boy %25 (şimdi %10)"]
     off = dict(fb.size_variant_rows(fcfg, lambda **o: fb.params_from_cfg(fcfg, **o), depth=True))
-    assert off["Derinliğe göre boy %10 + kapasite önceliği"].depth_cap_pct == 10
+    assert off["Derinliğe göre boy %20 + kapasite önceliği"].depth_cap_pct == 20
     assert not any("Derinliğe" in n for n in dict(fb.size_variant_rows(fcfg, lambda **o: o)))
     cost = dict(fb.cost_variant_rows(on, lambda **o: fb.params_from_cfg(on, **o), depth=True))
     assert not any("kayması yok" in n for n in cost)                       # Gerçek dışı kıyas satırı artık yok

@@ -165,13 +165,16 @@ DAY_BRAKE_HINT = ("24 saat freni (rapor 22 araştırması; 4.000 USDT, 2020-2026
                   "ortanca 12 ay getirisi +%1.426 → +%1.841, %60'ı aşan düşüş yaşayan hesap 8 → 12 (7x + fren: +%1.605, "
                   "düşüş 2). Kaldıracı ayrıca değiştirin (🎚️).")
 # Derinliğe göre boy (likidite araştırması; varsayılan kapalı) ve backtestte emir defteri kayması
-DEPTH_CAP_CHOICES = (0, 7.5, 10, 12.5)
+DEPTH_CAP_CHOICES = (0, 10, 12.5, 15, 20, 25)
+DEPTH_DEEP_CHOICES = (0, 25, 30)        # Derin çöküşte derinlik sınırı (rapor 42; 0 = kapalı)
+DEPTH_DEEP_X_CHOICES = (1.5, 2, 3)      # Derin çöküş: düşüş / eşik en az
 DEPTH_HINT = ("Derinliğe göre boy (likidite araştırması, Binance'in ölçülen emir defteri derinliğiyle 2023-2026): "
-              "stratejinin işlem başı kazancı küçük (~%0.27); pozisyon onlarca bin USDT'yi geçince piyasa emri defteri "
-              "tüketip bu kazancı yiyor. Şimdiki boyutlama hesap büyüyünce kayma yüzünden eriyor; pozisyonu ±%1 içindeki "
-              "küçük tarafın %10'uyla sınırlamak + aynı anda düşen coinlerden kapasitesi büyük olanı seçmek 1 milyon "
-              "USDT'lik hesapta +1,06 milyon kazandı (yıllık ~275 bin; kayma iki katı olsa da kârlı). Hesap küçükken "
-              "etkisi yok (pozisyon 1.000 USDT altındaysa defter okunmaz).")
+              "stratejinin işlem başı kazancı küçük; pozisyon onlarca bin USDT'yi geçince piyasa emri defteri tüketip "
+              "bu kazancı yiyor. Pozisyonu ±%1 içindeki küçük tarafın bir yüzdesiyle sınırlamak + aynı anda düşen "
+              "coinlerden kapasitesi büyük olanı seçmek bunu çözüyor. Rapor 42 (4.000 USDT, 6 pozisyon 10x, 71 hesap): "
+              "%12.5 → %20 ortanca 12 ay getirisini +%7.228'den +%8.987'ye çıkardı (10 çekilişin 10'unda, canlı "
+              "dolumda da; düşüş artmadı; kayma 1.5 katında 10/10, 2 katında 8/10 yine iyi). %25-30 biraz daha kârlı "
+              "ama kayma stresinde zayıf. Hesap küçükken etkisi yok (pozisyon 1.000 USDT altındaysa defter okunmaz).")
 PHASE9_HINT = ("Faz 9 testi (rapor 17 araştırması; 2020-2026, 1 dk, 10 çekilişin ortancası): dalgada (≥8 coin düşerken) "
                "açılan ilk pozisyonu 45 yerine 60 dk tutmak, mevcut ayarın üstünde işlem sayısını değiştirmeden bileşiksiz "
                "getiriyi +%332 / +%212'den +%341 / +%222'ye, son 12 ayı +%81'den +%120'ye çıkardı ve hiçbir yılda geride "
@@ -661,8 +664,14 @@ PAGES: Dict[str, Page] = {
             fmt=_off("Kâr yastığı yok", lambda v: f"{v:g} katında"), show=lambda cfg: is_futures(cfg.strategy)),
         Row("FUTURES_CUSHION_SIZE_PCT", icon="📏", values=CUSHION_SIZE_CHOICES, fmt=lambda v: f"Yastık boyu %{v:g}",
             show=lambda cfg: is_futures(cfg.strategy) and cfg.futures_cushion_x > 0),
-        Row("FUTURES_DEPTH_CAP_PCT", icon="🧱", values=DEPTH_CAP_CHOICES,
+        Row("FUTURES_DEPTH_CAP_PCT", icon="🧱", values=DEPTH_CAP_CHOICES, per_row=3,
             fmt=_off("Defter sınırı yok", lambda v: f"Defter %{v:g}"), show=lambda cfg: is_futures(cfg.strategy)),
+        Row("FUTURES_DEPTH_CAP_DEEP_PCT", icon="🕳️", values=DEPTH_DEEP_CHOICES,
+            fmt=_off("Derin çöküşte aynı", lambda v: f"Derinde %{v:g}"),
+            show=lambda cfg: is_futures(cfg.strategy) and cfg.futures_depth_cap_pct > 0),
+        Row("FUTURES_DEPTH_DEEP_X", icon="📐", values=DEPTH_DEEP_X_CHOICES, fmt=lambda v: f"Derin: ≥ eşik ×{v:g}",
+            show=lambda cfg: is_futures(cfg.strategy) and cfg.futures_depth_cap_pct > 0
+            and cfg.futures_depth_cap_deep_pct > 0),
         Row("FUTURES_BACKTEST_DEPTH", name="📚 Backtestte emir defteri kayması", show=lambda cfg: is_futures(cfg.strategy)),
         Row("DAILY_LOSS_LIMIT_PCT", values=(0, 2, 3, 5), cb="dl", fmt=_off("Limit yok", lambda v: f"Gün -%{v:g}")),
         Row("DAILY_PROFIT_TARGET_PCT", icon="🎯", values=(0, 3, 5, 10), fmt=_off("Hedef yok", lambda v: f"+%{v:g}")),
@@ -1484,7 +1493,12 @@ class SettingsMenu:
                f"%{cfg.futures_depth_cap_pct:g}'iyle sınırlı (1.000 USDT altında bakılmaz); aynı anda birden çok "
                f"sinyalde kapasitesi büyük olan önce" if cfg.futures_depth_cap_pct > 0 else "kapalı")
         bt = "açık (ölçülen derinlik)" if cfg.futures_backtest_depth else "kapalı (kayma büyüklükten bağımsız)"
-        return f"🧱 Derinliğe göre boy: {cap}\n📚 Backtestte emir defteri kayması: {bt}\n"
+        deep = ""
+        if cfg.futures_depth_cap_pct > 0:
+            deep = ("🕳️ Derin çöküşte: " + (f"düşüş eşiğin {cfg.futures_depth_deep_x:g} katı ve üstündeyse sınır "
+                                           f"%{cfg.futures_depth_cap_deep_pct:g}" if cfg.futures_depth_cap_deep_pct > 0
+                                           else "aynı sınır") + "\n")
+        return f"🧱 Derinliğe göre boy: {cap}\n{deep}📚 Backtestte emir defteri kayması: {bt}\n"
 
     def bear_line(self) -> str:
         """Risk sayfasında ayı piyasası küçültmesi: ayar ve son ölçülen BTC rejimi (sayfa açılırken Binance'e istek atılmaz;

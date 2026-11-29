@@ -43,7 +43,7 @@ from config import (DATA_DIR, DAY_BRAKE_HOURS, cushion_factor, dd_scale_factor, 
                     parse_crash_rules, scan_log_path, small_crash_tp_pct, extra_depth_skip, extra_deep_factor, crash_ratio,
                     tr_from, tr_from_num,
                     window_peak, BE_REENTRY_TP_PCT, BE_REENTRY_SL_PCT, BE_REENTRY_HOLD_MIN, BE_REENTRY_BE_PCT,
-                    BE_REENTRY_FLOOR_PCT, be_reentry_ok)
+                    BE_REENTRY_FLOOR_PCT, be_reentry_ok, depth_cap_pct_for)
 from futures_data import FuturesArchive, concat, resample, slice_range
 from futures_depth import DEPTH_CHECK_MIN_NOTIONAL, DepthBook, daily_volume_fn
 from strategy import (BEAR_SMA_CHOICES, BIG_EXTRA_SLOTS, FUT_BAR_MS, FUT_HOUR_MS, QUALITY_CUTS, basis_pct,
@@ -786,6 +786,9 @@ class SimParams:
     # tüketmesinden gelen kayma giriş ve çıkışta kârdan düşülür (FUTURES_BACKTEST_DEPTH)
     depth_cap_pct: float = 0.0
     depth_impact: bool = False
+    # Derin çöküşte derinlik sınırı (FUTURES_DEPTH_CAP_DEEP_PCT / FUTURES_DEPTH_DEEP_X; bkz. config.depth_cap_pct_for)
+    depth_deep_pct: float = 0.0
+    depth_deep_x: float = 2.0
     # Mum içi başabaş gerçekçiliği (bkz. be_retouch_prob): başabaşın tetiklendiği 1 dk mumda fiyat tabana geri dönmüş
     # olabilir. False = eski iyimser varsayım (yükselen mumda yalnızca kapanış tabanın altındaysa çıkılır).
     be_intrabar: bool = True
@@ -868,6 +871,8 @@ def params_from_cfg(cfg, **over) -> SimParams:
                   be_reentry_x=float(getattr(cfg, "futures_be_reentry_x", 0.0)),
                   be_reentry_size_pct=float(getattr(cfg, "futures_be_reentry_size_pct", 100.0)),
                   depth_cap_pct=float(getattr(cfg, "futures_depth_cap_pct", 0.0) or 0.0),
+                  depth_deep_pct=float(getattr(cfg, "futures_depth_cap_deep_pct", 0.0) or 0.0),
+                  depth_deep_x=float(getattr(cfg, "futures_depth_deep_x", 2.0)),
                   depth_impact=bool(getattr(cfg, "futures_backtest_depth", False)),
                   entry_lag_pct=entry_lag_for(cfg)[0], stop_slip_pct=STOP_SLIP_PCT)
     return replace(p, **over) if over else p
@@ -942,6 +947,7 @@ class FutTrade:
     hot_be: bool = False     # Sıcak seride ek pozisyon kendi başabaş tetiğiyle izlendi (FUTURES_STREAK_HOT_BE_PCT)
     be_re: bool = False      # Başabaştan sonra aynı coine yeniden giriş (FUTURES_BE_REENTRY_X)
     depth_capped: bool = False  # Derinliğe göre boy sınırına takıldı (FUTURES_DEPTH_CAP_PCT)
+    depth_deep: bool = False    # Derin çöküş sınırı uygulandı (FUTURES_DEPTH_CAP_DEEP_PCT)
     impact_pct: float = 0.0  # Emir defteri kayması, giriş + çıkış (fiyat %; FUTURES_BACKTEST_DEPTH)
     drop15: float = float("nan")  # Girişten önceki 15 dk'daki düşüş (%; sinyal ölçüsü, FUTURES_RECENT_SIZE_PCT)
     basis: float = float("nan")   # Girişte vadeli / spot fiyat farkı (%; FUTURES_BASIS_SIZE_PCT, attach_basis)
@@ -1202,11 +1208,17 @@ def depth_cap_notional(p: SimParams, data: "FutData", s: "FutSignal") -> float:
     return p.depth_cap_pct / 100 * data.depth.cap_depth(s.symbol, s.close_ms)
 
 
+def signal_depth_pct(p: SimParams, s: "FutSignal") -> float:
+    """Sinyalin derinlik sınırı yüzdesi: derin çöküşte FUTURES_DEPTH_CAP_DEEP_PCT, yoksa ana yüzde."""
+    return depth_cap_pct_for(p.depth_cap_pct, p.depth_deep_pct, p.depth_deep_x, s.metrics)
+
+
 def apply_depth(p: SimParams, data: "FutData", s: "FutSignal", notional: float) -> Tuple[float, bool]:
-    """(tutar, sınıra takıldı mı). Canlıyla aynı: pozisyon DEPTH_CHECK_MIN_NOTIONAL'ın altındaysa defter okunmaz."""
+    """(tutar, sınıra takıldı mı). Canlıyla aynı: pozisyon DEPTH_CHECK_MIN_NOTIONAL'ın altındaysa defter okunmaz; derin
+    çöküşte sınır FUTURES_DEPTH_CAP_DEEP_PCT (canlı: FuturesBot._apply_depth_cap)."""
     if p.depth_cap_pct <= 0 or data.depth is None or notional < DEPTH_CHECK_MIN_NOTIONAL:
         return notional, False
-    cap = depth_cap_notional(p, data, s)
+    cap = signal_depth_pct(p, s) / 100 * data.depth.cap_depth(s.symbol, s.close_ms)
     return (cap, True) if cap < notional else (notional, False)
 
 
@@ -1613,6 +1625,7 @@ def simulate(p: SimParams, data: FutData, signals: Sequence[FutSignal], windows:
             continue
         charge_impact(p, data, s, tr)
         tr.depth_capped = capped
+        tr.depth_deep = p.depth_deep_pct > 0 and signal_depth_pct(p, s) != p.depth_cap_pct
         equity = equity + tr.pnl if fixed_notional else max(0.0, equity + tr.pnl)
         tr.equity_after = equity
         tr.reentry = reentry
@@ -1906,6 +1919,7 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         tr.be_re = re_entry
         tr.hot_brake = hot_brake and not fixed_notional and brake_factor(p, curve, s.close_ms, equity) < 1
         tr.depth_capped = capped
+        tr.depth_deep = p.depth_deep_pct > 0 and signal_depth_pct(p, s) != p.depth_cap_pct
         tr.slot = len(heap) + 1
         tr.reentry = reentry
         tr.wave_rule = bool(s.metrics.get("wave_rule"))
@@ -2318,6 +2332,25 @@ STREAK_HOT_DEEP_TP_TRIES = (7.0, 9.0)     # Sıcak seride derin ek pozisyonun K�
 BE_REENTRY_X_TRIES = (1.25, 2.0)          # Yeniden giriş için en az düşüş / eşik (rapor 40 araştırması)
 
 
+DEPTH_DEEP_PCT_TRIES = (25.0, 30.0)        # Derin çöküşte derinlik sınırı (rapor 42 araştırması)
+DEPTH_DEEP_X_TRIES = (1.5, 3.0)           # Derin çöküş: düşüş / eşik en az
+
+
+def depth_deep_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
+    """Derin çöküşte derinlik sınırı (FUTURES_DEPTH_CAP_DEEP_PCT / FUTURES_DEPTH_DEEP_X; derinliğe göre boy açıkken):
+    kapalıysa araştırmanın önerdiği %30 / ≥ eşik ×2, açıksa kapalı + yüzde / eşik çevresi."""
+    if base.depth_cap_pct <= 0:
+        return []
+    if base.depth_deep_pct <= 0:
+        return [("Derin çöküşte (≥ eşik ×2) derinlik sınırı %30", ev(depth_deep_pct=30.0, depth_deep_x=2.0))]
+    rows = [("Derin çöküş sınırı kapalı", ev(depth_deep_pct=0.0))]
+    rows += [(f"Derin çöküş sınırı %{x:g} (şimdi %{base.depth_deep_pct:g})", ev(depth_deep_pct=x))
+             for x in DEPTH_DEEP_PCT_TRIES if not _same(x, base.depth_deep_pct)]
+    rows += [(f"Derin çöküş: düşüş ≥ eşik ×{x:g} (şimdi ×{base.depth_deep_x:g})", ev(depth_deep_x=x))
+             for x in DEPTH_DEEP_X_TRIES if not _same(x, base.depth_deep_x)]
+    return rows
+
+
 def be_reentry_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
     """Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_*; yalnız dalga modunda, başabaş açıkken): kapalıysa araştırmanın
     önerdiği ≥ eşik ×1.5 / boy %50, açıksa kapalı + eşik / boy / süre çevresi."""
@@ -2508,7 +2541,7 @@ DD_SIZE_TRIES = (50.0, 75.0)                    # Düşüşte küçültme boyu (
 LOSS_COOLDOWN_TRIES = (120, 480)                # Zarardan sonra bekleme (dk)
 SYMBOL_COOLDOWN_TRIES = (15, 30)                # Her işlemden sonra aynı coine bekleme (dk)
 SLIPPAGE_TRIES = (2, 3, 5)                      # Kayma: mevcut değerin bu katı
-DEPTH_CAP_TRIES = (7.5, 10.0, 12.5)             # Derinliğe göre boy (±%1 içindeki küçük tarafın %'si)
+DEPTH_CAP_TRIES = (10.0, 15.0, 20.0, 25.0)      # Derinliğe göre boy (±%1 içindeki küçük tarafın %'si; rapor 42)
 
 
 def _same(a: float, b: float) -> bool:
@@ -2571,8 +2604,9 @@ def size_variant_rows(cfg, ev, depth: bool = False, has_basis: bool = False,
         rows.append(("Derinliğe göre boy kapalı", ev(depth_cap_pct=0.0)))
         rows += [(f"Derinliğe göre boy %{x:g} (şimdi %{base.depth_cap_pct:g})", ev(depth_cap_pct=x))
                  for x in DEPTH_CAP_TRIES if not _same(x, base.depth_cap_pct)]
+        rows += depth_deep_rows(base, ev)
     elif depth:
-        rows.append(("Derinliğe göre boy %10 + kapasite önceliği", ev(depth_cap_pct=10.0)))
+        rows.append(("Derinliğe göre boy %20 + kapasite önceliği", ev(depth_cap_pct=20.0)))
     for frac in MARGIN_TRIES:
         u = float(round(base.margin_usage_pct * frac))     # Canlıda yazılacak tam sayı (ör. 95 → 71, 57)
         rows.append((f"Teminat kullanımı %{u:g} (şimdi %{base.margin_usage_pct:g})", ev(margin_usage_pct=u)))
@@ -4643,6 +4677,12 @@ def depth_lines(p: SimParams, data: FutData, res: FutResult) -> List[str]:
                    f"emirlerinden küçük olanın {_pct_case(p.depth_cap_pct, 'ins', 1)} sınırlı (1.000 USDT altındaki pozisyonda "
                    f"bakılmaz); aynı anda birden çok sinyalde sınıra takılınca kapasitesi büyük olan önce. A'da "
                    f"{capped} / {len(res.trades)} işlem sınıra takıldı")
+        if p.depth_deep_pct > 0:
+            deep = [tr for tr in res.trades if tr.depth_deep]
+            again = sum(1 for tr in deep if tr.depth_capped)
+            out.append(f"🕳️ Derin çöküşte derinlik sınırı: çöküşün düşüşü eşiğin {p.depth_deep_x:g} katı ve üstündeyse "
+                       f"sınır küçük tarafın %{p.depth_deep_pct:g}'i (diğerlerinde %{p.depth_cap_pct:g}; sinyal sırası "
+                       f"ana yüzdeyle). A'da {len(deep)} işlem, {again}'i yine sınıra takıldı")
     if p.depth_impact and data.depth is not None:
         cost = sum(tr.notional * tr.impact_pct / 100 for tr in res.trades)
         early = sum(1 for tr in res.trades if tr.entry_ms < DEPTH_MEASURED_FROM)

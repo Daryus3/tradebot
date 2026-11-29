@@ -1818,9 +1818,9 @@ bağımsız (%0.02) sayar. Gerçekte büyük bir piyasa emri emir defterini tük
   Bu noktada kaldıraç 3x'e indirilirse kâr aynı kalır, düşüş %22'den %13'e iner.
 - Sınanamayanlar: emri saniyelere bölmek (tik verisi yok), büyük boyda limit (maker) giriş (Faz 4'te dolmayan emirler en
   kârlı işlemlerdi), evrene daha derin coinler eklemek (veri gerekir).
-- **Botta (Kasım 2026):** `FUTURES_DEPTH_CAP_PCT` (varsayılan 0 = kapalı, önerilen 10; Telegram → 🧯 Risk sigortaları →
-  🧱 Defter %10). Canlı bot, pozisyon 1.000 USDT'yi geçecekse girişten hemen önce emir defterini okur (500 seviye, ~0.1
-  sn) ve tutarı ±%1 içindeki küçük tarafın %10'uyla sınırlar. Aynı taramada birden çok sinyal varsa ve sıradaki pozisyon
+- **Botta (Kasım 2026):** `FUTURES_DEPTH_CAP_PCT` (varsayılan 0 = kapalı; ilk önerilen 10, rapor 28'de 12.5, rapor
+  42'de 20; Telegram → 🧯 Risk sigortaları → 🧱 Defter %20). Canlı bot, pozisyon 1.000 USDT'yi geçecekse girişten hemen
+  önce emir defterini okur (500 seviye, ~0.1 sn) ve tutarı ±%1 içindeki küçük tarafın bu yüzdesiyle sınırlar. Aynı taramada birden çok sinyal varsa ve sıradaki pozisyon
   sınıra takılıyorsa kapasitesi büyük olan coini seçer. Defter okunamazsa sınır uygulanmaz (eski davranış). Hesap
   küçükken hiçbir şey değişmez: sınır tipik olarak 10-70 bin USDT'lik pozisyonda başlar.
 - **Tam rapor** (2020-2026, rapor 6 ayarı, 2023 öncesinde derinlik hacimden tahmin): kayma hesaba katılınca 28,99 USDT
@@ -1834,8 +1834,8 @@ bağımsız (%0.02) sayar. Gerçekte büyük bir piyasa emri emir defterini tük
   önbelleğinden okunur). 2023 öncesinde ve eksik günlerde derinlik coinin 7 günlük ortalama günlük hacminden tahmin
   edilir (yıllara göre ölçülen derinlik / hacim oranları, %1..5 ortanca şekli). Derinliğe göre boy açıkken aynı kural
   ve kapasite önceliği backtestte de uygulanır. Rapor başlığında 📚 (toplam kayma) ve 📏 (sınıra takılan işlem) satırları
-  çıkar. "Tek kural değişince" bölümünde derinliğe göre boyun %7,5 / %10 / %12,5 çevresi ve "emir defteri kayması yok
-  (eski hesap)" kıyası vardır.
+  çıkar. "Tek kural değişince" bölümünde derinliğe göre boyun %10 / %15 / %20 / %25 çevresi (kapalıysa %20 + kapasite
+  önceliği) vardır.
 
 #### Gerçekçi modelde kaldıraç: düşüşü azaltıp kârı korumak (rapor 10, Kasım 2026)
 Rapor 10 ayarı (başabaş tabanı +%0.15, derinliğe göre boy %10, düşüşte küçültme 30 / 60, emir defteri kayması açık,
@@ -3670,6 +3670,101 @@ Okuma:
   yükseği açılmadı); Telegram 🌊 Dalga modu satırında 5 ve 6 seçenekleri. Yeni kural yok; mevcut ayarların birleşimi.
 - **Öneri:** `FUTURES_MAX_POSITIONS=6`, `FUTURES_LEVERAGE=10`, `FUTURES_DAY_BRAKE_SIZE_PCT=35`.
 
+#### Rapor 42 araştırması: derinlik sınırı, ikinci dilim ve derin çöküş sınırı (Kasım 2026)
+Taban: H16 (rapor 41 önerisi: H15 + 6 pozisyon + 10x + 24 saat freni boyu %35, derinlik sınırı %12.5), **4.000 USDT**,
+10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%7.228, %60'ı aşan düşüş 2, alt çeyrek +%3.107,
+kill-switch 0; canlıda ölçülen giriş dolumunda +%5.894 / 3 / +%2.899.
+
+**Raporun ▲ satırları (rapor 14, tek başlangıç A) 71 hesapta (eşleştirmeli: 12 ay ortanca / alt çeyrek):**
+
+| Satır | 12 ay ortanca | Alt çeyrek | Karar |
+|---|---|---|---|
+| Ek pozisyon ≥8 coin düşerken | 8/10 +%64 | 8/10 +%36 | Küçük |
+| Ek pozisyon ilkinin %25'i | 0/10 −%982 | 3/10 | Kötü |
+| Sıcak derin ekte Kâr Al %9 | 6/10 +%21 | 4/10 | Etkisiz |
+| Yeniden giriş boyu %100 | 5/10 +%42 | 7/10 (%60+ 2 → 6) | Kötü |
+| Zaman stopu 120 dk · başabaş tetiği +%0.8 · zarardan sonra 8 saat | 2/10 · 0/10 · 3/10 | 5/10 · 4/10 · 3/10 | Kötü |
+
+Diğer yeni fikirler (eşleştirmeli): büyük dalgada (≥20 / ≥15 coin) ek pozisyonun zaman stopu 75 / 60 dk 8/10 +%114 /
++%195 (alt çeyrek 5/10 / 2/10); ek pozisyon kapısını son işlemlerin serisine göre değiştirmek (sıcakta ≥8, soğukta ≥12
+coin vb.) 7-8/10 +%51 … +%102. Hepsi küçük; eklenmedi.
+
+**Yeni yöntem: ikinci dilim.** A'daki işlemlerin %74'ü derinlik sınırına takılıyor (rapor 14: 4.990 / 6.792): hesap
+büyüyünce darboğaz kapasite. Fikir: sınıra takılan pozisyona 1 dk sonra (sonraki 1 dk mumun açılışında, pozisyon hâlâ
+açıksa) ikinci bir piyasa emriyle eklemek; eklenen kısım aynı pozisyon (Kâr Al / zarar kes / başabaş ilk girişe göre).
+Kayma birleşik tutara girişteki defterle hesaplandı (ihtiyatlı). Ön elemede (A, 2 çekiliş, aynı çıkışla) ikinci dilimin
+işlem başı neti +%0.38 / +%0.41 (2020-23 ve 2024-26 aynı); ek pozisyonda +%0.47, ilk pozisyonda +%0.27, yalnız çöküşte
+(genişlik < 5) yalnız +%0.10-0.14, düşüş / eşik ≥ 3'te +%1.2-1.4.
+
+| İkinci dilim | Normal maliyet (eşleştirmeli) | Canlı dolum (canlı tabana göre) |
+|---|---|---|
+| Tam (ilk dilim kadar) | 9/10 +%702, alt çeyrek 9/10, %60+ 2 → 4 | 8/10 +%287, %60+ 3 → 5 |
+| Tam, girişte +%0.08 ek maliyet | 9/10 +%251 | 4/10 −%191 |
+| Yarım | 9/10 +%604 (+%0.08 ek maliyetle 10/10 +%445) | 9/10 +%308, %60+ değişmedi |
+| Yalnız ek pozisyonda · yalnız ilk pozisyonda | 8/10 +%226 · 10/10 +%331 | |
+
+**Kontrol: derinlik sınırını büyütmek.** İkinci dilim pozisyonu sınırın 1.5-2 katına çıkarıyor; aynı şey sınırı
+büyütmekle de oluyor ve daha iyi sonuç veriyor:
+
+| Derinlik sınırı | 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli | Canlı dolum | Eşleştirmeli (canlı) |
+|---|---|---|---|---|
+| %12.5 (şimdiki) | +%7.228 / 2 / +%3.107 | – | +%5.894 / 3 / +%2.899 | – |
+| %15 | +%8.127 / 2 / +%3.515 | 10/10 +%811, alt çeyrek 10/10 | | |
+| **%20** | **+%8.987 / 2.5 / +%4.404** | **10/10 +%1.837, alt çeyrek 10/10** | **+%7.237 / 3 / +%3.655** | **10/10 +%1.278, alt çeyrek 10/10** |
+| %25 | +%9.198 / 1.5 / +%4.613 | 10/10 +%2.069, alt çeyrek 9/10 | +%7.411 / 2.5 / +%3.713 | 10/10 +%1.381, alt çeyrek 7/10 |
+| %30 | +%9.485 / 2 / +%4.531 | %20'ye göre 9/10 +%555, alt çeyrek 5/10 | | |
+| %15 + yarım ikinci dilim · %20 + yarım ikinci dilim | +%8.375 / 3.5 · +%8.850 / 3 | 10/10 +%937 · %20'ye göre 4/10 −%58 | | |
+
+| Stres | %12.5 | %20 | %25 |
+|---|---|---|---|
+| Emir defteri kayması ×1.5 (10 çekiliş; ortanca / %60+ / alt çeyrek) | +%6.795 / 3 / +%3.038 | +%7.513 / 3 / +%3.735 (10/10 +%719, alt çeyrek 9/10) | +%7.570 / 3.5 / +%3.170 (10/10 +%772, alt çeyrek 6/10) |
+| Emir defteri kayması ×2 | +%5.933 / 4.5 / +%2.802 | +%6.082 / 3 / +%2.961 (8/10 +%233, alt çeyrek 6/10) | |
+| Kötümser stop dolumu (0. çekiliş; ortanca / alt çeyrek / zararda / %60+ / kill) | +%1.155 / +%153 / 13 / 41 / 11 | +%974 / +%206 / 11 / 48 / 9 | +%676 / +%139 / 8 / 51 / 6 |
+| 3 kat kayma | +%5.972 / +%2.444 / 0 / 11 / 0 | +%7.032 / +%2.409 / 0 / 4 / 0 | +%7.419 / +%2.598 / 0 / 4 / 0 |
+| Canlı dolum + 3 kat kayma | +%6.277 / +%2.459 / 2 / 18 / 0 | +%7.171 / +%2.439 / 2 / 18 / 0 | +%7.239 / +%2.352 / 2 / 16 / 0 |
+
+Okuma:
+- Rapor 28'de (8x, 4 pozisyon) %15-20 maliyet stresinde geriliyordu. Şimdiki ayarlarla hesap çok daha hızlı büyüyor ve
+  sınır işlemlerin çoğunda bağlıyor: **%20** normal maliyette, canlı dolumda, emir defteri kayması 1.5 katında ve 3 kat
+  kaymada daha iyi; kayma 2 katında da 8/10. Her dönem iyi: 2020 +%136.788 → +%157.755, 2021 +%9.186 → +%10.897, 2022
+  +%571 → +%578, 2023-25 (ölçülen derinlik dönemi) +%7.061 → +%8.809; A 8,58 → 10,06 milyon.
+- **Bedeli:** pozisyon büyüdükçe emir defterinde daha çok kayma; kötümser stop dolumunda (en kötü senaryo) ortanca +%1.155
+  → +%974 (alt çeyrek +%153 → +%206, kill-switch 11 → 9). Canlıda giriş kaymasını pozisyon mesajındaki "kapanış
+  fiyatından %x pahalıya" satırından izleyin.
+- %25-30 ortancada biraz daha iyi ama alt çeyrek ve kayma stresinde zayıflıyor.
+- **İkinci dilim:** %20'nin yanında katkısı yok (ortanca 4/10, %60+ +2); canlı botta ikinci emir ve Kâr Al emrinin
+  yenilenmesi gerektirdiği için eklenmedi.
+
+**Hibrit: sinyale göre derinlik sınırı (derin çöküşte daha büyük sınır).** Ön elemede ikinci dilimin işlem başı neti
+çöküş derinleştikçe büyüyordu (düşüş / eşik < 1.5: +%0.22, 1.5-3: +%0.46, ≥ 3: +%1.3): derin çöküşte daha çok kaymayı
+göze almaya değer. Taban %20, derin çöküşte daha büyük sınır (eşleştirmeli, %20'ye göre; kayma stresleri kendi
+tabanlarına göre):
+
+| Kural | Normal maliyet | Canlı dolum | Emir defteri kayması ×1.5 | Kayma ×2 |
+|---|---|---|---|---|
+| Düşüş ≥ eşik ×1.5'te %30 (işlemlerin ~%60'ı) | 10/10 +%986, alt çeyrek 8/10, %60+ 2.5 → 4.5 | 9/10 +%450 | 7/10 +%249 | 4/10, alt çeyrek 0/10 |
+| **Düşüş ≥ eşik ×2'de %30** (~%39'u) | **10/10 +%971, alt çeyrek 8/10, %60+ 2.5 → 4** | **10/10 +%556** | **9/10 +%432** | 5/10 +%109, alt çeyrek 3/10, %60+ +2 |
+| Düşüş ≥ eşik ×2'de %25 · ×3'te %30 · ×1.5'te %25 | 10/10 +%449 · 10/10 +%426 · 10/10 +%584 | | | ×3: 5/10 |
+| Ek pozisyonda %30 · genişlik ≥10'da %30 | 10/10 +%803 (alt çeyrek 6/10) · 10/10 +%706 | | | |
+| (Kıyas) Düz %30 | 9/10 +%555, alt çeyrek 5/10 | | | |
+
+- Derin çöküşe büyük sınır, düz büyük sınırdan iyi (+%971 / +%555): sığ çöküşte kayma kazancı yiyor. Bedeli: %60'ı aşan
+  düşüş 2.5 → 4 ve kazanç kayma modeline bağlı (kayma 2 katında yok). Resmi motor araştırma kancasıyla birebir aynı
+  (A, 2 çekiliş × 2 eşik).
+- **Eklenen ayar (varsayılan kapalı):** `FUTURES_DEPTH_CAP_DEEP_PCT` (0 = kapalı) ve `FUTURES_DEPTH_DEEP_X` (varsayılan
+  2): çöküşün düşüşü eşiğin X katı ve üstündeyse derinliğe göre boy bu yüzdeyle; aynı taramadaki sinyallerin sırası ana
+  yüzdeyle. Canlı bot girişten hemen önce aynı kuralı uygular (pozisyon notunda "derin çöküş: %30"). Telegram → 🧯 Risk
+  sigortaları → 🕳️ / 📐; rapor başlığında 🕳️ satırı ve "tek kural" satırları (kapalıysa %30 / ×2, açıksa çevresi).
+- **Önerilmedi (isteğe bağlı):** önce %20 ile canlıdaki giriş kaymasını izleyin; ölçülen kayma backtestin varsayımına
+  yakın kalırsa `FUTURES_DEPTH_CAP_DEEP_PCT=30` eklenebilir.
+- **Yeni tabanda (H17 = H16 + derinlik %20) raporun diğer ▲ satırları** (eşleştirmeli, 12 ay ortanca / alt çeyrek /
+  %60+): ek pozisyon ≥8 coin 7/10 +%138 / 6/10 / aynı (küçük); TP %6 / SL %5.25 6/10 +%72 / 4/10; yalnız çöküş boyu %25
+  1/10 −%299; 24 saat freni boyu %70 4/10, %60+ 2.5 → 19.5; teminat kullanımı %71 0/10 −%3.525 (%60+ 0); ek pozisyon
+  ilkinin %33'ü 0/10, %60+ +5.5; ek pozisyonlar eşit 0/10 −%4.698. Hepsi tek başlangıçta (A) ▲, 71 hesapta değil.
+- **Değişiklik:** Telegram 🧱 satırında %15 / %20 / %25 seçenekleri (%7.5 çıkarıldı); raporun "tek kural" satırları
+  %10 / %15 / %20 / %25 (derinliğe göre boy kapalıysa %20 + kapasite önceliği); yeni isteğe bağlı derin çöküş sınırı.
+- **Öneri:** `FUTURES_DEPTH_CAP_PCT=20`.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
@@ -3809,8 +3904,10 @@ karar için ortancaya ve en kötüye bakın. Çıkış taraması her gün dengel
   satır tüm yılların özeti (yığılma aylarında ve diğer aylarda işlem başı sonuç).
 - **📚 Emir defteri kayması / 📏 Derinliğe göre boy satırları** (rapor başlığında): 📚, büyük pozisyonların defteri
   tüketmesinden gelen kaymanın A'daki toplamını (USDT) ve 2023 öncesinde derinliği hacimden tahmin edilen işlem sayısını
-  gösterir; 📏, derinliğe göre boy açıksa sınıra takılan işlem sayısını. `FUTURES_BACKTEST_DEPTH=false` ise ⚠️ satırı
-  büyük bakiyedeki sonuçların gerçekçi olmadığını hatırlatır (bkz. "Likidite tavanı").
+  gösterir; 📏, derinliğe göre boy açıksa sınıra takılan işlem sayısını; 🕳️, derin çöküş sınırı
+  (`FUTURES_DEPTH_CAP_DEEP_PCT`) açıksa derin çöküş sayılan işlem sayısını ve bunların kaçının yine sınıra takıldığını.
+  `FUTURES_BACKTEST_DEPTH=false` ise ⚠️ satırı büyük bakiyedeki sonuçların gerçekçi olmadığını hatırlatır (bkz.
+  "Likidite tavanı").
 - **📉 Düşüşte küçültme satırı** (rapor başlığında, `FUTURES_DD_SCALE_PCT` açıkken): bakiye zirvesinin eşik kadar
   altındayken açılan pozisyonların küçük boyla açıldığını ve A'daki (tek hesap) kaç işlemin küçük boyla açıldığını
   gösterir. A ve B aynı kuralı kullanır; C (sabit tutar) kullanmaz.

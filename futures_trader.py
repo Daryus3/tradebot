@@ -41,7 +41,7 @@ import math
 import requests
 
 from config import (DAY_BRAKE_HOURS, MINUTE_SCAN_STEP_MS, futures_be_trigger, tr_from_num, futures_breadth_on,
-                    be_reentry_ok, be_reentry_metrics,
+                    be_reentry_ok, be_reentry_metrics, depth_cap_pct_for,
                     futures_brake_factor, futures_close_only, futures_coin_list, window_peak,
                     futures_cushion_factor, futures_dd_factor, futures_guard_factor, futures_hold_minutes,
                     futures_tp_pct, futures_streak_on, extra_depth_skip, extra_deep_factor, crash_ratio, scan_log_path,
@@ -1766,10 +1766,10 @@ class FuturesBot(TradingBot):
         self._depth_cache[symbol] = (now, depth)
         return depth
 
-    def _depth_cap(self, symbol: str) -> float:
+    def _depth_cap(self, symbol: str, pct: Optional[float] = None) -> float:
         """İzin verilen en büyük pozisyon tutarı (USDT): ±%1 içindeki alış ve satış emirlerinden küçüğünün
-        FUTURES_DEPTH_CAP_PCT'si; kapalıysa ya da defter okunamazsa sonsuz."""
-        pct = self.cfg.futures_depth_cap_pct
+        FUTURES_DEPTH_CAP_PCT'si (`pct` verilirse o yüzde); kapalıysa ya da defter okunamazsa sonsuz."""
+        pct = self.cfg.futures_depth_cap_pct if pct is None else pct
         if pct <= 0:
             return math.inf
         depth = self._book_depth(symbol)
@@ -1778,14 +1778,20 @@ class FuturesBot(TradingBot):
     def _apply_depth_cap(self, sig: FuturesSignal, margin: float, lev: int) -> float:
         """Derinliğe göre boy: pozisyon (teminat × kaldıraç) sınırı aşıyorsa teminat sınıra indirilir ve sinyale yazılır
         (pozisyon mesajı). Pozisyon DEPTH_CHECK_MIN_NOTIONAL'ın altındaysa defter okunmaz (backtest: apply_depth)."""
+        cfg = self.cfg
         want = margin * lev
-        if self.cfg.futures_depth_cap_pct <= 0 or want < DEPTH_CHECK_MIN_NOTIONAL:
+        if cfg.futures_depth_cap_pct <= 0 or want < DEPTH_CHECK_MIN_NOTIONAL:
             return margin
-        cap = self._depth_cap(sig.symbol)
+        # Derin çöküşte (düşüş ≥ eşik × FUTURES_DEPTH_DEEP_X) FUTURES_DEPTH_CAP_DEEP_PCT (backtest: apply_depth)
+        pct = depth_cap_pct_for(cfg.futures_depth_cap_pct, cfg.futures_depth_cap_deep_pct, cfg.futures_depth_deep_x,
+                                sig.metrics)
+        cap = self._depth_cap(sig.symbol, pct)
         if cap >= want:
             return margin
         depth = self._depth_cache[sig.symbol][1]
         sig.metrics["depth_cap"] = round(cap, 2)
+        if pct != cfg.futures_depth_cap_pct:
+            sig.metrics["depth_deep_pct"] = pct
         sig.metrics["depth_ask"] = round(depth[2], 0)
         sig.metrics["depth_bid"] = round(depth[3], 0)
         log.info("%s derinliğe göre boy: pozisyon %.2f → %.2f USDT (±%%1: alış %.0f, satış %.0f)", sig.symbol, want, cap,
