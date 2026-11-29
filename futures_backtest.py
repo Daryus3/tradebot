@@ -42,7 +42,8 @@ from config import (DATA_DIR, DAY_BRAKE_HOURS, cushion_factor, dd_scale_factor, 
                     futures_modules, futures_scan_shifts, futures_snapshot_on, futures_wave_cfg, futures_wave_rules,
                     parse_crash_rules, scan_log_path, small_crash_tp_pct, extra_depth_skip, extra_deep_factor, crash_ratio,
                     tr_from, tr_from_num,
-                    window_peak)
+                    window_peak, BE_REENTRY_TP_PCT, BE_REENTRY_SL_PCT, BE_REENTRY_HOLD_MIN, BE_REENTRY_BE_PCT,
+                    BE_REENTRY_FLOOR_PCT, be_reentry_ok)
 from futures_data import FuturesArchive, concat, resample, slice_range
 from futures_depth import DEPTH_CHECK_MIN_NOTIONAL, DepthBook, daily_volume_fn
 from strategy import (BEAR_SMA_CHOICES, BIG_EXTRA_SLOTS, FUT_BAR_MS, FUT_HOUR_MS, QUALITY_CUTS, basis_pct,
@@ -768,6 +769,17 @@ class SimParams:
     streak_hot_deep_tp_pct: float = 0.0
     streak_hot_brake: bool = False
     streak_hot_be_pct: float = 0.0
+    # Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_*; canlı: FuturesBot._maybe_be_reentry): ek pozisyon başabaşla
+    # kapanınca, çöküş düşüşü eşiğin be_reentry_x katı ve üstündeyse ve dalgada başka pozisyon açıksa aynı coine çıkış
+    # mumundan sonraki mumun açılışında yeniden girilir (0 = kapalı); boy normalin be_reentry_size_pct %'si, çıkışlar
+    # aşağıdaki gibi (config.BE_REENTRY_*)
+    be_reentry_x: float = 0.0
+    be_reentry_size_pct: float = 100.0
+    be_reentry_tp_pct: float = BE_REENTRY_TP_PCT
+    be_reentry_sl_pct: float = BE_REENTRY_SL_PCT
+    be_reentry_hold_min: int = BE_REENTRY_HOLD_MIN
+    be_reentry_be_pct: float = BE_REENTRY_BE_PCT
+    be_reentry_floor_pct: float = BE_REENTRY_FLOOR_PCT
     # Emir defteri derinliği (futures_depth; veri FutData.depth'te, yoksa ikisi de uygulanmaz): depth_cap_pct > 0 ise giriş
     # tutarı girişten önceki 2 dk'da ±%1 içindeki alış / satış emirlerinin küçüğünün bu yüzdesiyle sınırlı ve aynı mumdaki
     # sinyallerde sınıra takılınca kapasitesi büyük olan önce (FUTURES_DEPTH_CAP_PCT); depth_impact: piyasa emrinin defteri
@@ -853,6 +865,8 @@ def params_from_cfg(cfg, **over) -> SimParams:
                   streak_hot_deep_tp_pct=float(getattr(cfg, "futures_streak_hot_deep_tp_pct", 0.0)),
                   streak_hot_brake=bool(getattr(cfg, "futures_streak_hot_brake", False)),
                   streak_hot_be_pct=float(getattr(cfg, "futures_streak_hot_be_pct", 0.0)),
+                  be_reentry_x=float(getattr(cfg, "futures_be_reentry_x", 0.0)),
+                  be_reentry_size_pct=float(getattr(cfg, "futures_be_reentry_size_pct", 100.0)),
                   depth_cap_pct=float(getattr(cfg, "futures_depth_cap_pct", 0.0) or 0.0),
                   depth_impact=bool(getattr(cfg, "futures_backtest_depth", False)),
                   entry_lag_pct=entry_lag_for(cfg)[0], stop_slip_pct=STOP_SLIP_PCT)
@@ -926,6 +940,7 @@ class FutTrade:
     hot_deep: bool = False   # Sıcak seride derin ek pozisyon (FUTURES_STREAK_HOT_DEEP_*): büyük boy / uzak Kâr Al
     hot_brake: bool = False  # Sıcak seride 24 saat freni uygulanmadı (FUTURES_STREAK_HOT_BRAKE)
     hot_be: bool = False     # Sıcak seride ek pozisyon kendi başabaş tetiğiyle izlendi (FUTURES_STREAK_HOT_BE_PCT)
+    be_re: bool = False      # Başabaştan sonra aynı coine yeniden giriş (FUTURES_BE_REENTRY_X)
     depth_capped: bool = False  # Derinliğe göre boy sınırına takıldı (FUTURES_DEPTH_CAP_PCT)
     impact_pct: float = 0.0  # Emir defteri kayması, giriş + çıkış (fiyat %; FUTURES_BACKTEST_DEPTH)
     drop15: float = float("nan")  # Girişten önceki 15 dk'daki düşüş (%; sinyal ölçüsü, FUTURES_RECENT_SIZE_PCT)
@@ -1340,6 +1355,19 @@ def streak_line(p: SimParams, res: "FutResult") -> str:
             + f". A'da {cold} ek pozisyon küçük, {hot} ek pozisyon büyük açıldı{extra}")
 
 
+def be_reentry_line(p: SimParams, res: "FutResult") -> str:
+    """Rapor başlığında başabaştan sonra yeniden giriş satırı (kapalıysa ya da tek pozisyonda boş)."""
+    if p.be_reentry_x <= 0 or p.max_positions <= 1 or not p.be_enabled:
+        return ""
+    re = [tr for tr in res.trades if tr.be_re and tr.notional]
+    size = f", boy normalin %{p.be_reentry_size_pct:g}'si" if p.be_reentry_size_pct < 100 else ""
+    avg = (f" (işlem başı net ort. {sum(tr.pnl / tr.notional * 100 for tr in re) / len(re):+.2f}%)" if re else "")
+    return (f"♻️ Başabaştan sonra yeniden giriş: ek pozisyon başabaşla kapanınca, çöküş düşüşü eşiğin "
+            f"{p.be_reentry_x:g} katı ve üstündeyse ve dalgada başka pozisyon açıksa aynı coine hemen yeniden girilir "
+            f"(Kâr Al +%{p.be_reentry_tp_pct:g}, zarar kes -%{p.be_reentry_sl_pct:g}, başabaş +%{p.be_reentry_be_pct:g} → "
+            f"+%{p.be_reentry_floor_pct:g}, {p.be_reentry_hold_min} dk{size}). A'da {len(re)} yeniden giriş{avg}")
+
+
 def fall7_btc_block(p: SimParams, s: FutSignal) -> bool:
     """Düşen bıçak + piyasa düşüşü (FUTURES_FALL7_BTC_PCT; canlı: FuturesBot._fall7_btc_block): çöküş sinyali girilmez
     mi (ek modül sinyalleri bu kurala girmez)."""
@@ -1638,6 +1666,38 @@ def simulate(p: SimParams, data: FutData, signals: Sequence[FutSignal], windows:
     return FutResult(p, trades, curve, skipped, start_ms, end_ms, ruined, kill_ms)
 
 
+BE_REENTRY_ALONE = "yeniden giriş: dalgada açık pozisyon kalmadı"
+
+
+def merge_injected(base: Iterable[FutSignal], injected: List[tuple]) -> Iterable[FutSignal]:
+    """Sinyal akışı + sonradan eklenen sentetik sinyaller (başabaştan sonra yeniden giriş): (giriş ms, sıra, sinyal)
+    yığınındakiler, kendilerinden sonraki ilk sinyalden önce verilir (aynı dakikadaki gerçek sinyaller önce gelir)."""
+    for s in base:
+        while injected and injected[0][0] < s.close_ms:
+            yield heapq.heappop(injected)[2]
+        yield s
+    while injected:
+        yield heapq.heappop(injected)[2]
+
+
+def be_reentry_signal(s: FutSignal, tr: "FutTrade", windows) -> Optional[FutSignal]:
+    """Başabaşla kapanan işlemden sonra aynı coine yeniden giriş sinyali: çıkış mumundan sonraki mumun açılışında,
+    sinyalin ölçüleriyle (be_re işaretli). Pencere yoksa (veri bitti) None."""
+    t0 = tr.exit_ms + tr.bar_ms
+    w = windows.get((s.symbol, t0))
+    if w is None or not len(w[1]) or int(w[1][0]) != t0:
+        base = windows.get((s.symbol, s.close_ms))        # Önceden yüklenmiş pencerelerde (liste modu): kalan kısım
+        if base is None:
+            return None
+        j = int(np.searchsorted(base[1], t0))
+        if j >= len(base[1]) or int(base[1][j]) != t0:
+            return None
+        w = (base[0],) + tuple(a[j:] for a in base[1:])
+        if isinstance(windows, dict) and not isinstance(windows, LazyWindows):
+            windows[(s.symbol, t0)] = w
+    return FutSignal(t0, s.symbol, s.side, s.score, float(w[2][0]), dict(s.metrics, be_re=1.0), s.priority, s.breadth)
+
+
 def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], windows, kill_switch: bool,
                    start_ms: int, end_ms: int, fixed_notional: Optional[float] = None) -> FutResult:
     """Dalga modu: aynı anda en fazla p.max_positions pozisyon (farklı coinler). Her pozisyonun teminatı gerçekleşmiş
@@ -1715,12 +1775,18 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         ddf_now = dd_scale_factor(p.dd_scale_pct, p.dd_scale_size_pct, equity, peak)
         return min(equity * usage * p.leverage * slot_share(p, len(heap)) * ddf_now, p.max_notional)
 
-    for s in capacity_order(signals, p, data, want):
+    injected: List[tuple] = []              # Başabaştan sonra yeniden giriş: (giriş ms, sıra, sinyal)
+    inj_seq = 0
+    for s in merge_injected(capacity_order(signals, p, data, want), injected):
         realize(s.close_ms)
         if stop:
             break
         if s.close_ms == limit_bar:
             skipped["aynı mumda limit emir denendi"] += 1
+            continue
+        re_entry = bool(s.metrics.get("be_re"))
+        if re_entry and not heap:
+            skipped[BE_REENTRY_ALONE] += 1
             continue
         big_on = slots > 1 and big_rules_on(p.big_account_usdt, equity)
         if len(heap) >= slots and not (big_on and len(heap) < slots + BIG_EXTRA_SLOTS
@@ -1733,7 +1799,7 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         if heap and s.breadth < p.extra_breadth:
             skipped[f"ek pozisyon: dalga yok (genişlik < {p.extra_breadth})"] += 1
             continue
-        why = cooldown_block(p, s, cooldown, reentry_at)
+        why = None if re_entry else cooldown_block(p, s, cooldown, reentry_at)   # Yeniden giriş beklemeye takılmaz
         if why:
             skipped[why] += 1
             continue
@@ -1754,6 +1820,8 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
             skipped[BTC_FIRST_REASON] += 1
             continue
         factor = size_factor(p, s)
+        if re_entry:
+            factor *= p.be_reentry_size_pct / 100   # Başabaştan sonra yeniden giriş: normalin bu kadarı
         avg = streak_avg_at(p, closed, s.close_ms) if streak_live and heap else None
         streak = streak_factor(avg, p.streak_cold_pct, p.streak_cold_size_pct, p.streak_hot_pct,
                                p.streak_hot_size_pct)
@@ -1814,6 +1882,14 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
             if key not in hold_cache:
                 hold_cache[key] = replace(pp, be_trigger_pct=p.streak_hot_be_pct)
             pp = hold_cache[key]
+        if re_entry:                                    # Başabaştan sonra yeniden giriş: kendi çıkışları (canlı:
+            key = ("be_re",)                            # metrics re_tp / re_sl / re_hold / re_be / re_floor)
+            if key not in hold_cache:
+                hold_cache[key] = replace(pp, tp_pct=p.be_reentry_tp_pct, sl_pct=p.be_reentry_sl_pct,
+                                          hold_min=int(p.be_reentry_hold_min), be_enabled=True,
+                                          be_trigger_pct=p.be_reentry_be_pct, be_floor_pct=p.be_reentry_floor_pct,
+                                          small_tp_x=0.0)
+            pp = hold_cache[key]
         pt = small_tp_params(pp, s, tp_cache)           # Küçük çöküşte Kâr Al (FUTURES_SMALL_TP_X)
         tr = run_trade(pt, s, window, margin, notional, data)
         if p.entry_limit:
@@ -1827,6 +1903,7 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         tr.streak = streak
         tr.hot_deep = hot_deep
         tr.hot_be = hot_be
+        tr.be_re = re_entry
         tr.hot_brake = hot_brake and not fixed_notional and brake_factor(p, curve, s.close_ms, equity) < 1
         tr.depth_capped = capped
         tr.slot = len(heap) + 1
@@ -1854,6 +1931,11 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
         open_syms[s.symbol] = free_at
         used += margin
         set_cooldown(p, tr, free_at, cooldown, reentry_at)
+        if p.be_reentry_x > 0 and tr.reason == "BE" and be_reentry_ok(p.be_reentry_x, tr.slot > 1, s.metrics, re_entry):
+            nxt = be_reentry_signal(s, tr, windows)      # Başabaştan sonra aynı coine yeniden giriş (sonraki mum)
+            if nxt is not None:
+                inj_seq += 1
+                heapq.heappush(injected, (nxt.close_ms, inj_seq, nxt))
     if not stop:
         realize(2 ** 62)
     curve.sort(key=lambda x: x[0])
@@ -2187,7 +2269,8 @@ def phase6_rows(cfg, ev, signals=None) -> List[Tuple[str, "Evaluation"]]:
         rows.append(("Dalga eşikleri kapalı", ev(no_wave(signals))))
     if base.max_positions > 1 and base.extra_size_pct < 100:
         rows.append(("Ek pozisyonlar ilk pozisyonla eşit büyüklükte", ev(extra_size_pct=100.0)))
-    return rows + extra_min_rows(base, ev) + extra_deep_rows(base, ev) + streak_rows(base, ev)
+    return (rows + extra_min_rows(base, ev) + extra_deep_rows(base, ev) + streak_rows(base, ev)
+            + be_reentry_rows(base, ev))
 
 
 EXTRA_MIN_X_TRIES = (1.2, 1.35, 1.5)      # Ek pozisyonda en küçük çöküş oranı (rapor 30 araştırması, 27 Kasım)
@@ -2230,6 +2313,26 @@ STREAK_COLD_SIZE_TRIES = (35.0, 75.0)     # Soğuk seride ek pozisyon boyu (%)
 STREAK_HOT_SIZE_TRIES = (150.0,)          # Sıcak seride ek pozisyon boyu (%)
 STREAK_HOT_BE_TRIES = (0.6, 1.0)          # Sıcak seride ek pozisyonun başabaş tetiği (%; rapor 38 araştırması)
 STREAK_HOT_DEEP_TP_TRIES = (7.0, 9.0)     # Sıcak seride derin ek pozisyonun Kâr Al'ı (%; rapor 36 araştırması)
+
+
+BE_REENTRY_X_TRIES = (1.25, 2.0)          # Yeniden giriş için en az düşüş / eşik (rapor 40 araştırması)
+
+
+def be_reentry_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
+    """Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_*; yalnız dalga modunda, başabaş açıkken): kapalıysa araştırmanın
+    önerdiği ≥ eşik ×1.5 / boy %50, açıksa kapalı + eşik / boy / süre çevresi."""
+    if base.max_positions <= 1 or not base.be_enabled:
+        return []
+    if base.be_reentry_x <= 0:
+        return [("Başabaştan sonra yeniden giriş (≥ eşik ×1.5, boy %50)",
+                 ev(be_reentry_x=1.5, be_reentry_size_pct=50.0))]
+    rows = [("Başabaştan sonra yeniden giriş kapalı", ev(be_reentry_x=0.0))]
+    rows += [(f"Yeniden giriş: düşüş ≥ eşik ×{x:g} (şimdi ×{base.be_reentry_x:g})", ev(be_reentry_x=x))
+             for x in BE_REENTRY_X_TRIES if not _same(x, base.be_reentry_x)]
+    other = 100.0 if base.be_reentry_size_pct < 100 else 50.0
+    rows.append((f"Yeniden giriş boyu %{other:g} (şimdi %{base.be_reentry_size_pct:g})", ev(be_reentry_size_pct=other)))
+    rows.append((f"Yeniden giriş zaman stopu 90 dk (şimdi {base.be_reentry_hold_min} dk)", ev(be_reentry_hold_min=90)))
+    return rows
 
 
 def streak_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
@@ -4735,6 +4838,9 @@ def format_report(cfg, data: FutData, ev: Evaluation, funnel: Funnel, levs=None,
     hot_line = streak_line(p, res)
     if hot_line:
         L.append(hot_line)
+    re_line = be_reentry_line(p, res)
+    if re_line:
+        L.append(re_line)
     if p.small_tp_x > 0:
         small = sum(1 for tr in res.trades if tr.small_tp)
         L.append(f"🎯 Küçük çöküşte Kâr Al: çöküş düşüşü eşiğinin {p.small_tp_x:g} katından azsa (eşik zar zor geçildi) "

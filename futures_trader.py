@@ -41,6 +41,7 @@ import math
 import requests
 
 from config import (DAY_BRAKE_HOURS, MINUTE_SCAN_STEP_MS, futures_be_trigger, tr_from_num, futures_breadth_on,
+                    be_reentry_ok, be_reentry_metrics,
                     futures_brake_factor, futures_close_only, futures_coin_list, window_peak,
                     futures_cushion_factor, futures_dd_factor, futures_guard_factor, futures_hold_minutes,
                     futures_tp_pct, futures_streak_on, extra_depth_skip, extra_deep_factor, crash_ratio, scan_log_path,
@@ -74,6 +75,7 @@ MAX_SCAN_LAG_SEC = 90         # Mum kapanışından bu kadar sonra (kesinti / ya
 MARGIN_RETRY_FACTOR = 0.9     # "Margin is insufficient" (-2019): miktar %10 küçültülüp bir kez daha denenir
 SOFT_STOP_GRACE_PCT = 0.15    # Fiyat stopu bu kadar (fiyat %) geçtiği hâlde Binance emri çalışmadıysa bot kapatır
 BE_RETRY_SEC = 30             # Başabaş stopu taşınamadıysa bu kadar sonra tekrar denenir
+BE_REENTRY_MAX_AGE_SEC = 120  # Başabaştan sonra yeniden giriş: kapanış bundan eskiyse (geç fark edildi) girilmez
 STOP_WOULD_TRIGGER = "-2021"  # Binance: "Order would immediately trigger" (fiyat stop seviyesini çoktan geçmiş)
 TRAIL_MOVE_SEC = 10           # İzleyen stop: Binance'teki stop emri en sık bu aralıkla taşınır (bot arada kendisi izler)
 TRAIL_MIN_STEP_PCT = 0.1      # ...ve yeni seviye eskisinden en az bu kadar (fiyat %) iyiyse
@@ -161,6 +163,15 @@ def _sign(pos) -> int:
 def _worse(pos, price: float, level: float) -> bool:
     """Fiyat seviyenin zarar tarafında mı (long: altında, short: üstünde)?"""
     return price <= level if pos.side == "long" else price >= level
+
+
+def _own_pct(metrics, key: str, default: float) -> float:
+    """Pozisyona / sinyale özel değer (metrics[key] > 0 ise o, yoksa default; bozuk değer default)."""
+    try:
+        v = float(metrics.get(key, 0.0)) if metrics else 0.0
+    except (TypeError, ValueError):
+        return float(default)
+    return v if v > 0 else float(default)
 
 
 def _stop_reason(pos) -> ExitReason:
@@ -1646,7 +1657,8 @@ class FuturesBot(TradingBot):
         sign = 1 if side == "long" else -1
         tp_pct = futures_tp_pct(cfg, sig.metrics)    # Küçük çöküşte Kâr Al (FUTURES_SMALL_TP_X; backtest: small_tp_params)
         tp = ex.price_to_precision(symbol, entry * (1 + sign * tp_pct / 100))
-        sl = ex.price_to_precision(symbol, entry * (1 - sign * cfg.stop_loss_pct / 100))
+        sl_pct = _own_pct(sig.metrics, "re_sl", cfg.stop_loss_pct)   # Başabaştan sonra yeniden giriş: kendi zarar kesi
+        sl = ex.price_to_precision(symbol, entry * (1 - sign * sl_pct / 100))
         margin_used = qty * entry / lev
         if self._free_cache is not None:             # Aynı taramadaki sıradaki giriş: bakiye bu girişin teminatı kadar az
             self._free_cache = (max(0.0, self._free_cache[0] - margin_used - fill.fee), self._free_cache[1])
@@ -1665,12 +1677,22 @@ class FuturesBot(TradingBot):
             pos.metrics["be_trigger"] = be_trigger
         if tp_pct != cfg.take_profit_pct:            # Pozisyona özel Kâr Al (mesaj; emirler tp_price ile)
             pos.metrics["tp_pct"] = tp_pct
+        if sl_pct != cfg.stop_loss_pct:
+            pos.metrics["sl_pct"] = sl_pct
+        if n_open >= 1 and self.slots() > 1:         # Ek pozisyon (başabaştan sonra yeniden giriş bunlara bakar)
+            pos.metrics["extra"] = 1.0
+        floor = _own_pct(sig.metrics, "re_floor", 0.0)
+        if floor > 0:
+            pos.metrics["be_floor"] = floor
         # Faz 9: ek pozisyon / dalgada açılan ilk pozisyon kendi zaman stopuyla izlenir (backtest: hold_minutes)
         try:
             breadth = int(float(sig.metrics["breadth"])) if "breadth" in sig.metrics else None
         except (TypeError, ValueError):
             breadth = None
         hold = futures_hold_minutes(cfg, n_open, breadth)
+        own_hold = int(_own_pct(sig.metrics, "re_hold", 0.0))
+        if own_hold > 0:
+            hold = own_hold                          # Başabaştan sonra yeniden giriş: kendi zaman stopu
         if hold != cfg.max_hold_minutes:
             pos.metrics["hold_min"] = float(hold)
         self.state.positions[symbol] = pos
@@ -1795,6 +1817,9 @@ class FuturesBot(TradingBot):
                                  int(sig.metrics.get("breadth", cfg.futures_isolated_breadth)))
         if factor < 1:
             sig.metrics["size_pct"] = round(factor * 100, 1)
+        re_size = _own_pct(sig.metrics, "re_size_pct", 0.0)
+        if re_size > 0:
+            factor *= re_size / 100                  # Başabaştan sonra yeniden giriş: normal boyun bu kadarı
         b15 = sig.metrics.get("bounce15")
         recent = recent_size_factor(cfg.futures_recent_size_pct, cfg.futures_recent_drop_pct, sig.metrics.get("drop15"),
                                     b15, cfg.futures_bounce_calm_pct)
@@ -2397,7 +2422,8 @@ class FuturesBot(TradingBot):
         sign = _sign(pos)
         if not _reached(pos, price, pos.entry_price * (1 + sign * self._be_trigger_pct(pos) / 100)):
             return
-        new_stop = ex.price_to_precision(pos.symbol, pos.entry_price * (1 + sign * cfg.breakeven_floor_pct / 100))
+        floor = _own_pct(pos.metrics, "be_floor", cfg.breakeven_floor_pct)    # Yeniden girişin kendi tabanı
+        new_stop = ex.price_to_precision(pos.symbol, pos.entry_price * (1 + sign * floor / 100))
         if _worse(pos, price, new_stop):
             self.close_position(pos, ExitReason.BREAKEVEN)
             return
@@ -2556,10 +2582,10 @@ class FuturesBot(TradingBot):
         if reason == ExitReason.LIQUIDATION:
             self.notifier.send(Messages.error(f"{pos.symbol} {futures_tag(pos)} LİKİDE EDİLDİ: yalıtılmış teminat "
                                               f"({fmt_usdt(pos.margin_usdt)} USDT) kaybedildi."), critical=True)
-        self._finalize_futures(pos, price, fee, reason, funding, estimated)
+        self._finalize_futures(pos, price, fee, reason, funding, estimated, exit_ms=fill.ts_ms if fill else 0)
 
     def _finalize_futures(self, pos: Position, exit_price: float, exit_fee: float, reason: ExitReason,
-                          funding: float = 0.0, estimated: bool = False) -> None:
+                          funding: float = 0.0, estimated: bool = False, exit_ms: int = 0) -> None:
         now = self.time_fn()
         gross = _sign(pos) * pos.qty * (exit_price - pos.entry_price)
         pnl = gross - pos.buy_fee_usdt - exit_fee - funding
@@ -2608,6 +2634,55 @@ class FuturesBot(TradingBot):
             state.realized_pnl, state.trades, state.wins, state.losses, self.cfg, estimated),
             "close", critical=reason.value in CRITICAL_EXITS)
         self._after_close(pos.symbol, pnl, reason, now)
+        self._maybe_be_reentry(pos, exit_price, reason, now, exit_ms)
+
+    def _maybe_be_reentry(self, pos: Position, exit_price: float, reason: ExitReason, now: float,
+                          exit_ms: int = 0) -> None:
+        """Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_X; backtest: simulate_slots / be_reentry_signal): ek pozisyon
+        başabaş stopuyla kapanınca, çöküş düşüşü eşiğin X katı ve üstündeyse ve dalgada başka pozisyon hâlâ açıksa aynı coine
+        hemen piyasa emriyle yeniden girilir (zarar sonrası bekleme uygulanmaz). Pozisyon kendi Kâr Al / zarar kes / zaman
+        stopu / başabaşıyla izlenir (config.BE_REENTRY_*); boyu normal ek pozisyonun FUTURES_BE_REENTRY_SIZE_PCT'si."""
+        cfg = self.cfg
+        if (reason != ExitReason.BREAKEVEN or cfg.futures_be_reentry_x <= 0 or not self.running or self.slots() <= 1
+                or not cfg.breakeven_enabled or cfg.futures_entry_order != "market"):
+            return
+        if not be_reentry_ok(cfg.futures_be_reentry_x, bool(pos.metrics.get("extra")), pos.metrics,
+                             bool(pos.metrics.get("be_re"))):
+            return
+        symbol = pos.symbol
+        if exit_ms > 0 and now * 1000 - exit_ms > BE_REENTRY_MAX_AGE_SEC * 1000:
+            log.info("Başabaştan sonra yeniden giriş yok: %s, kapanış %d sn önceydi (geç fark edildi)", symbol,
+                     int(now - exit_ms / 1000))
+            return
+        n_open = sum(1 for p in self.state.positions.values() if p.futures and p.symbol != symbol)
+        if n_open <= 0:
+            log.info("Başabaştan sonra yeniden giriş yok: %s, dalgada açık pozisyon kalmadı", symbol)
+            return
+        sig = FuturesSignal(symbol, pos.side, exit_price, int(now * 1000), pos.score,
+                            be_reentry_metrics(pos.metrics, cfg.futures_be_reentry_size_pct))
+        why = self._scan_block_reason(now)             # kill-switch, durdurma, dondurma, bekleyen limit emir, boş yer
+        if why is not None:
+            log.info("Başabaştan sonra yeniden giriş yok: %s (%s)", symbol, why)
+            return
+        if self.free_slots() <= 0 and big_extra_slots(cfg.futures_big_account_usdt, self.state.capital,
+                                                      self._big_quality(sig)) <= 0:
+            log.info("Başabaştan sonra yeniden giriş yok: %s, boş yer yok (ek yuva yalnız en güçlü sinyallere)", symbol)
+            return
+        if (self._big_funding_skip(sig) or extra_depth_skip(cfg.futures_extra_min_x, n_open, sig.metrics)
+                or self._fall7_btc_block(sig)):
+            log.info("Başabaştan sonra yeniden giriş yok: %s, giriş kuralları geçmedi", symbol)
+            return
+        log.info("Başabaştan sonra yeniden giriş: %s %s | %s", symbol, sig.side, sig.note())
+        try:
+            self.open_futures(sig, now)
+        except MinNotionalError as exc:
+            log.warning("Yeniden giriş, minimum emir tutarı: %s", exc)
+        except FuturesError as exc:
+            log.error("Yeniden giriş açılamadı: %s", exc)
+            self.notifier.send(Messages.error(f"{symbol} {sig.side.upper()} yeniden girişi açılamadı: "
+                                              f"{describe_error(exc)}"))
+        except Exception as exc:  # noqa: BLE001 - kapanış kaydedildi; diğer pozisyonların kontrolü sürsün
+            log.error("Yeniden giriş açılamadı (%s): %s", type(exc).__name__, exc)
 
     # ================================================================ mutabakat
     def _reconcile_positions_on_startup(self) -> None:

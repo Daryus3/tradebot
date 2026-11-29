@@ -530,6 +530,9 @@ def futures_be_trigger(cfg, n_open: int, metrics: Optional[dict] = None) -> floa
     (girişte metrics["hot_be"], FUTURES_STREAK_HOT_BE_PCT) her durumda o değer. Canlı bot ve backtest ortak."""
     hot = metrics.get("hot_be") if metrics else None
     try:
+        own = float(metrics.get("re_be", 0.0)) if metrics else 0.0
+        if own > 0:
+            return own                   # Başabaştan sonra yeniden giriş: kendi başabaş tetiği
         if hot is not None and float(hot) > 0 and n_open >= 1:
             return float(hot)
     except (TypeError, ValueError):
@@ -615,16 +618,59 @@ def futures_streak_on(cfg) -> bool:
 def futures_tp_pct(cfg, metrics) -> float:
     """Yeni pozisyonun Kâr Al'ı (fiyat %): TAKE_PROFIT_PCT; sıcak seride derin ek pozisyonda (girişte
     metrics["hot_deep_tp"], FUTURES_STREAK_HOT_DEEP_TP_PCT) o Kâr Al; küçük çöküşte (FUTURES_SMALL_TP_X açıksa) her
-    durumda FUTURES_SMALL_TP_PCT (bkz. small_crash_tp_pct; backtest: simulate_slots aynı sırayla)."""
+    durumda FUTURES_SMALL_TP_PCT (bkz. small_crash_tp_pct; backtest: simulate_slots aynı sırayla). Başabaştan sonra
+    yeniden girişte (metrics["re_tp"]) her durumda o Kâr Al."""
     base = float(cfg.take_profit_pct)
     hot = metrics.get("hot_deep_tp") if metrics else None
     try:
+        own = float(metrics.get("re_tp", 0.0)) if metrics else 0.0
+        if own > 0:
+            return own                   # Başabaştan sonra yeniden giriş: kendi Kâr Al'ı (küçük çöküş kuralı yok)
         if hot is not None and float(hot) > 0:
             base = float(hot)
     except (TypeError, ValueError):
         pass
     return small_crash_tp_pct(float(getattr(cfg, "futures_small_tp_x", 0.0) or 0.0),
                               float(getattr(cfg, "futures_small_tp_pct", 5.0)), base, metrics)
+
+
+# Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_X; rapor 40 araştırması, 29 Kasım): ek pozisyon başabaş stopuyla
+# kapanınca aynı coine hemen yeniden girilen pozisyonun çıkışları (canlı bot ve backtest ortak)
+BE_REENTRY_TP_PCT = 5.0       # Kâr Al (fiyat %)
+BE_REENTRY_SL_PCT = 5.0       # Zarar kes (fiyat %)
+BE_REENTRY_HOLD_MIN = 120     # Zaman stopu (dk)
+BE_REENTRY_BE_PCT = 2.0       # Kendi başabaş tetiği (fiyat %)
+BE_REENTRY_FLOOR_PCT = 0.5    # Başabaşta stopun taşındığı yer (girişin üstünde, fiyat %)
+# Pozisyona girişte yazılan, sinyale değil girişe ait notlar: yeniden girişte sinyalin ölçüleri bunlar atılarak kopyalanır
+BE_REENTRY_DROP_KEYS = frozenset((
+    "size_pct", "size_kind", "support_size_pct", "support_dist", "support_days", "streak_size_pct", "streak_n",
+    "streak_avg", "slip_pct", "rounded_up", "recent_size_pct", "recent_min_pct", "quality_size_pct", "quality_cut_pct",
+    "lag_ms", "hot_deep_tp", "hot_deep_size_pct", "hot_brake", "hot_be", "guard_size_pct", "guard_loss_pct",
+    "fall7_size_pct", "fall7_exempt", "depth_cap", "depth_bid", "depth_ask", "deep_size_pct", "deep_ratio",
+    "dd_size_pct", "dd_pct", "cushion_x", "cushion_size_pct", "brake_size_pct", "brake_pct", "bounce_size_pct",
+    "bounce_calm", "bear_size_pct", "bear_days", "basis_size_pct", "be_trigger", "be_floor", "tp_pct", "sl_pct",
+    "hold_min", "extra", "be_re", "re_tp", "re_sl", "re_hold", "re_be", "re_floor", "re_size_pct", "reentry"))
+
+
+def be_reentry_ok(x: float, was_extra: bool, metrics, reentered: bool) -> bool:
+    """Başabaşla kapanan pozisyondan sonra aynı coine yeniden girilir mi (FUTURES_BE_REENTRY_X): kural açık, pozisyon
+    ek pozisyondu (başka pozisyon açıkken açılmıştı), kendisi bir yeniden giriş değildi ve çöküşün düşüşü eşiğin X katı ve
+    üstündeydi. Dalgada başka pozisyonun hâlâ açık olması ayrıca bakılır. Canlı bot ve backtest ortak."""
+    if x <= 0 or not was_extra or reentered:
+        return False
+    r = crash_ratio(metrics)
+    return r == r and r >= x
+
+
+def be_reentry_metrics(metrics, size_pct: float) -> dict:
+    """Yeniden giriş sinyalinin ölçüleri: kapanan pozisyonun sinyal ölçüleri (girişe ait notlar atılır) + yeniden giriş
+    işaretleri ve çıkışları (Kâr Al / zarar kes / zaman stopu / başabaş; bkz. BE_REENTRY_*)."""
+    out = {k: v for k, v in (metrics or {}).items() if k not in BE_REENTRY_DROP_KEYS}
+    out.update(be_re=1.0, re_tp=BE_REENTRY_TP_PCT, re_sl=BE_REENTRY_SL_PCT, re_hold=float(BE_REENTRY_HOLD_MIN),
+               re_be=BE_REENTRY_BE_PCT, re_floor=BE_REENTRY_FLOOR_PCT)
+    if size_pct < 100:
+        out["re_size_pct"] = float(size_pct)
+    return out
 
 
 def futures_slot_share(cfg, n_open: int) -> float:
@@ -1167,6 +1213,10 @@ class Config:
     futures_streak_hot_brake: bool = False
     # Sıcak seride ek pozisyonun başabaş tetiği (fiyat %; 0 = kapalı): ek pozisyon dalga dönerken daha geniş alanla izlenir
     futures_streak_hot_be_pct: float = 0.0
+    # Başabaştan sonra yeniden giriş: ek pozisyon başabaş stopuyla kapanınca (çöküş düşüşü eşiğin X katı ve üstündeyse,
+    # dalgada başka pozisyon açıkken) aynı coine hemen yeniden girilir (0 = kapalı); boyu normal ek pozisyonun %Y'si
+    futures_be_reentry_x: float = 0.0
+    futures_be_reentry_size_pct: float = 100.0
     # Sermaye koruması (bkz. futures_guard_factor): toplam zarar bota verilen sermayenin %X'i iken pozisyon boyu %Y
     futures_guard_pct: float = 0.0         # Başlangıç sermayesine göre zarar eşiği (%; 0 = kapalı)
     futures_guard_size_pct: float = 60.0   # Eşik aşılınca yeni pozisyonların büyüklüğü (%)
@@ -1604,6 +1654,12 @@ class Config:
         if not (self.futures_streak_hot_deep_tp_pct == 0 or 1 <= self.futures_streak_hot_deep_tp_pct <= 30):
             errors.append("FUTURES_STREAK_HOT_DEEP_TP_PCT 0 (kapalı) ya da 1-30 olmalı (sıcak seride derin ek pozisyonun "
                           "Kâr Al'ı, fiyat %)")
+        if not (self.futures_be_reentry_x == 0 or 1.0 <= self.futures_be_reentry_x <= 10):
+            errors.append("FUTURES_BE_REENTRY_X 0 (kapalı) ya da 1-10 olmalı (başabaştan sonra yeniden giriş için en az "
+                          "düşüş / eşik oranı)")
+        if not 10 <= self.futures_be_reentry_size_pct <= 100:
+            errors.append("FUTURES_BE_REENTRY_SIZE_PCT 10-100 arasında olmalı (yeniden girişin boyu, normal ek "
+                          "pozisyonun %'si)")
         if not 0 <= self.futures_streak_hot_be_pct <= 10:
             errors.append("FUTURES_STREAK_HOT_BE_PCT 0 (kapalı) ile 10 arasında olmalı (sıcak seride ek pozisyonun "
                           "başabaş tetiği, fiyat %)")
@@ -1955,6 +2011,8 @@ def load_config(env_file: Optional[str] = None, mode_override: Optional[str] = N
         futures_streak_hot_deep_tp_pct=_env_float("FUTURES_STREAK_HOT_DEEP_TP_PCT", 0.0),
         futures_streak_hot_brake=_env_bool("FUTURES_STREAK_HOT_BRAKE", False),
         futures_streak_hot_be_pct=_env_float("FUTURES_STREAK_HOT_BE_PCT", 0.0),
+        futures_be_reentry_x=_env_float("FUTURES_BE_REENTRY_X", 0.0),
+        futures_be_reentry_size_pct=_env_float("FUTURES_BE_REENTRY_SIZE_PCT", 100.0),
         futures_extra_deep_size_pct=_env_float("FUTURES_EXTRA_DEEP_SIZE_PCT", 150.0),
         futures_cushion_x=_env_float("FUTURES_CUSHION_X", 0.0),
         futures_cushion_size_pct=_env_float("FUTURES_CUSHION_SIZE_PCT", 112.5),
@@ -2181,6 +2239,11 @@ def _setting_notes(cfg: Config) -> List[str]:
         hot_deep = cfg.futures_streak_hot_deep_size_pct > 100 or cfg.futures_streak_hot_deep_tp_pct > 0
         if hot_deep and cfg.futures_extra_deep_x <= 0:
             notes.append("FUTURES_STREAK_HOT_DEEP_* etkisiz: derin ek pozisyon eşiği (FUTURES_EXTRA_DEEP_X) kapalı.")
+        if cfg.futures_be_reentry_x > 0 and (cfg.futures_max_positions <= 1 or not cfg.breakeven_enabled
+                                             or cfg.futures_entry_order != "market"):
+            notes.append(f"FUTURES_BE_REENTRY_X={cfg.futures_be_reentry_x:g} etkisiz: yeniden giriş dalga modunda "
+                         f"(FUTURES_MAX_POSITIONS > 1), başabaş açıkken ve piyasa emriyle girişte (FUTURES_ENTRY_ORDER="
+                         f"market) çalışır.")
         if cfg.futures_streak_hot_be_pct > 0 and not cfg.breakeven_enabled:
             notes.append(f"FUTURES_STREAK_HOT_BE_PCT={cfg.futures_streak_hot_be_pct:g} etkisiz: başabaş kapalı "
                          f"(BREAKEVEN_ENABLED=false).")

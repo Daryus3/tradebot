@@ -638,19 +638,26 @@ class Messages:
             tp_pct = float(pos.metrics.get("tp_pct", cfg.take_profit_pct))
         except (TypeError, ValueError):
             tp_pct = float(cfg.take_profit_pct)
+        re_entry = bool(pos.metrics.get("be_re"))
         tp_note = ("" if abs(tp_pct - cfg.take_profit_pct) <= 1e-9
+                   else ", yeniden giriş" if re_entry
                    else ", küçük çöküş" if tp_pct < cfg.take_profit_pct else ", sıcak seri + derin çöküş")
+        try:                                                        # Başabaştan sonra yeniden giriş: kendi zarar kesi /
+            sl_pct = float(pos.metrics.get("sl_pct", cfg.stop_loss_pct))    # başabaş tabanı
+            be_floor = float(pos.metrics.get("be_floor", cfg.breakeven_floor_pct))
+        except (TypeError, ValueError):
+            sl_pct, be_floor = float(cfg.stop_loss_pct), float(cfg.breakeven_floor_pct)
         return (
             f"{icon} <b>POZİSYON AÇILDI</b> — <b>{esc(pos.symbol)}</b> {tag}\n{LINE}\n"
             f"🏷️ Giriş: {fmt_price(pos.entry_price)} | 🪙 {fmt_qty(pos.qty)} {esc(pos.base_asset)}\n"
             f"💵 Teminat: {fmt_usdt(pos.margin_usdt)} {q} × {lev} = pozisyon {fmt_usdt(notional)} {q}\n"
             f"💸 Giriş komisyonu: {pos.buy_fee_usdt:.4f} {q}\n{lag_line}{LINE}\n"
             f"🎯 Kâr Al: {fmt_price(pos.tp_price)} (fiyat +%{tp_pct:g} → ROE ~+%{tp_pct * lev:.0f}{tp_note})\n"
-            f"🛑 Zarar Kes: {fmt_price(pos.sl_price)} (fiyat -%{cfg.stop_loss_pct:g} → ROE ~-%"
-            f"{cfg.stop_loss_pct * lev:.0f}) — Binance'te STOP_MARKET\n"
+            f"🛑 Zarar Kes: {fmt_price(pos.sl_price)} (fiyat -%{sl_pct:g} → ROE ~-%"
+            f"{sl_pct * lev:.0f}) — Binance'te STOP_MARKET\n"
             f"🔒 Başabaş kalkanı: {fmt_price(be_price)} (+%{be_pct:g}"
-            + (", ek pozisyon" if be_own > 0 else "")
-            + f") görülünce stop girişin %{cfg.breakeven_floor_pct:g} {floor} çekilir\n"
+            + (", yeniden giriş" if re_entry else ", ek pozisyon" if be_own > 0 else "")
+            + f") görülünce stop girişin %{be_floor:g} {floor} çekilir\n"
             f"⏱️ Zaman stopu: {hold_text} | 💀 Likidasyon ~{fmt_price(pos.liq_price)}\n"
             f"🔍 {esc(note)}"
         )

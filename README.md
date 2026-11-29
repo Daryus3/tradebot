@@ -3550,6 +3550,67 @@ bugün başlayan hesaplar için (71 hesap) ise kötü. Karar için 71 hesabın s
 Sonuç: H14 ayarları yerinde. Bu yapıda kalan iyileştirmeler küçük (ortancada %2 civarı) ve kötü senaryoda risk
 getiriyor.
 
+#### Rapor 40 araştırması: başabaştan sonra yeniden giriş (Kasım 2026)
+Taban: H14 (rapor 38 ayarı), **4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca
++%5.711, %60'ı aşan düşüş 4, alt çeyrek +%2.638, kill-switch 0; canlıda ölçülen giriş dolumunda +%4.375 / 7.5 / +%2.394.
+Bu turda pozisyon kapandıktan sonra fiyatın ne yaptığına bakıldı.
+
+**Ön eleme (H14 işlemleri, sabit tutar; kapanıştan sonraki mumun açılışında aynı coine yeni işlem, 1 dk mumlarla):**
+
+| Kapanış → yeni işlem | En iyi ayar | İşlem başı net (2020-23 / 2024-26) | Karar |
+|---|---|---|---|
+| Kâr Al'dan sonra short (dönüşün geri çekilmesi) | Kâr Al %2, zarar kes %2 | −%0.40 (bütün ayarlar eksi) | Elendi: dönüş sürüyor |
+| Kâr Al'dan sonra long | Kâr Al %5, zarar kes %5, 120 dk | +%0.46 (+%0.24 / +%1.28) | Zayıf |
+| **Başabaştan sonra long** | Kâr Al %5, zarar kes %5, 120 dk | **+%0.66** (+%0.71 / +%0.48), kazanan %60, 3.765 işlem | Denendi |
+| Zaman stopundan / zarar kesten sonra long | | +%0.08 / +%0.53 (2024-26'da +%0.03) | Zayıf |
+| Uzun tutulan ikinci kol (girişten 24 saat) | | Coin 24 saatte ortanca +%5.35 (dalgada +%6.94), ama 24 saatte en kötü ortanca −%6.5, 2022'de eksi | Denenmedi: dalgada ana stratejiyle teminat için yarışır |
+
+Başabaştan sonra long, kırılımlar (iki çekiliş): ek pozisyonda **+%0.90 / +%0.91**, ilk pozisyonda ~0; genişlik ≥ 10'da
++%0.85, < 5'te −%0.50; o an 3+ başka pozisyon açıkken +%1.11 / +%1.37, hiç yokken ~0; başabaş 3 dk içinde olduysa +%0.80;
+düşüş / eşik < 1.5 olan çöküşte +%0.28, ≥ 1.5'te +%0.88-1.02.
+
+**Tam protokol (normal maliyet, eşleştirmeli; yeniden giriş yalnız ek pozisyondan sonra ve dalgada başka pozisyon açıkken):**
+
+| Yeniden giriş | 12 ay ortanca | Karar |
+|---|---|---|
+| Bütün ek pozisyonlar, Kâr Al %5 / zarar kes %5 / 120 dk | 3/10 −%330, alt çeyrek 9/10, %60+ +3 | Yuvaları tutup daha iyi sinyalleri kaçırıyor |
+| Aynı, Kâr Al %8 · %6 / zarar kes %4.75 · 60 dk · yarım boy | 2/10 · 1/10 · 4/10 · 2/10 | Kötü |
+| Yalnız oran ≥ 1.5 · kendi başabaşıyla (+%2 → +%0.5) | 7/10 +%351 (alt çeyrek 10/10) · 7/10 +%226 | İyi |
+| **Oran ≥ 1.5 + kendi başabaşı (+%2 → +%0.5)** | **9/10 +%332, alt çeyrek 8/10, %60+ +0.5** | **Eklendi** |
+| Aynı, yarım boy | 8/10 +%317, alt çeyrek 7/10, %60+ ±0 | **Önerilen** |
+| Aynı, oran ≥ 2 · başabaş +%1.5 → +%0.3 · Kâr Al %6 / zarar kes %4.75 · 90 dk | 8/10 +%356 · 7/10 +%172 · 9/10 +%509 · 9/10 +%377 | Komşular iyi |
+| Yeniden giriş yuva saymasın | 9/10 +%236 ama %60+ +6 (başabaşsız +11) | Riskli |
+
+| Ayar (resmi motor) | Normal maliyet: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli | Canlı dolum: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli |
+|---|---|---|---|---|
+| Şimdiki (H14) | +%5.711 / 4 / +%2.638 | – | +%4.375 / 7.5 / +%2.394 | – |
+| Yeniden giriş, oran ≥ 1.5, tam boy | +%6.143 / 6 / +%2.728 | 9/10, +%332, alt çeyrek 8/10, %60+ +0.5 | +%5.059 / 7.5 / +%2.624 | 8/10, +%365, alt çeyrek 8/10, %60+ +1.5 |
+| **Yeniden giriş, oran ≥ 1.5, boy %50** | **+%6.237 / 4 / +%2.769** | **8/10, +%317, alt çeyrek 7/10, %60+ ±0** | **+%5.069 / 7 / +%2.564** | **9/10, +%361, alt çeyrek 7/10, %60+ ±0** |
+
+| Stres (0. çekiliş, 71 hesap) | Şimdiki (H14) | Yeniden giriş, tam boy | Yeniden giriş, boy %50 |
+|---|---|---|---|
+| Kötümser stop dolumu (en kötü durum) | ortanca +%806, alt çeyrek +%41, zararda 15, %60+ 51, kill 10 | +%1.128, +%92, 14, 49, 11 | +%836, +%96, 15, 49, 8 |
+| 3 kat kayma | +%4.816, +%1.746, zararda 2, %60+ 21, kill 0 | +%5.248, +%2.288, 1, 19, 0 | +%5.110, +%1.375, 2, 16, 0 |
+| Canlı dolum + 3 kat kayma | +%4.448, +%1.411, zararda 2, %60+ 27, kill 0 | +%5.020, +%1.408, 2, 26, 0 | +%5.151, +%1.822, 2, 27, 0 |
+
+Okuma:
+- **Neden işliyor:** dalga sürerken ek pozisyonların çoğu fiyat dibe yeniden dokunduğu için başabaşta (+%0.15) kapanıyor;
+  fiyat çoğunlukla sonra dönüyor. Yeniden giriş bu ikinci ayağı yakalıyor, kendi başabaşı dönüş olmazsa kaybı sınırlıyor.
+  İlk pozisyonda, tek başına çöküşte ve hafif çöküşte (oran < 1.5) bu etki yok.
+- Kazanç her dönemde var (normal, tam boy: 2021 +%6.872 → +%8.144, 2022 +%328 → +%504, 2023-25 +%5.656 → +%6.005); A 7,27
+  → 7,73 milyon; seçim / doğrulama yıllık getirisi +568 / +589 → +580 / +606; 3 kat kaymada +528 → +548.
+- Boy %50, ortancada tam boyla aynı kazancı veriyor ama %60'ı aşan düşüşü artırmıyor ve kötümser stopta kill-switch'i
+  10'dan 8'e indiriyor (3 kat kaymada alt çeyrek daha düşük). Bu yüzden öneri %50.
+- Resmi motor araştırma kancasıyla birebir aynı sonucu veriyor.
+- **Eklenen ayarlar:** `FUTURES_BE_REENTRY_X` (0 = kapalı; düşüş / eşik en az bu kadar olan çöküşte), `FUTURES_BE_REENTRY_SIZE_PCT`
+  (yeniden girişin boyu, normal ek pozisyonun %'si). Yeniden girişin çıkışları sabit: Kâr Al %5, zarar kes %5, başabaş +%2 →
+  +%0.5, zaman stopu 120 dk. Telegram: 🌊 Dalga modu → ♻️ / 📐. Canlıda başabaş stopu Binance'te dolunca (ya da bot başabaşta
+  kapatınca) aynı coine hemen piyasa emriyle girilir; zarar sonrası bekleme uygulanmaz, kill-switch / durdurma / dondurma ve
+  yuva kuralları uygulanır; yalnız piyasa emriyle girişte (`FUTURES_ENTRY_ORDER=market`) çalışır. Yeniden giriş de başabaşla
+  kapanırsa bir daha girilmez. Pozisyon mesajında "Başabaştan sonra yeniden giriş: …" satırı; backtest başlığında ♻️ satırı
+  (sayısı ve işlem başı neti), tek kural tablosunda çevre satırları.
+- **Öneri:** `FUTURES_BE_REENTRY_X=1.5`, `FUTURES_BE_REENTRY_SIZE_PCT=50`.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
@@ -3715,6 +3776,9 @@ karar için ortancaya ve en kötüye bakın. Çıkış taraması her gün dengel
   küçük (soğuk seri) ve büyük (sıcak seri) açılan ek pozisyon sayısını (A) gösterir; sıcak seride derin ek pozisyon, fren
   ve başabaş (`FUTURES_STREAK_HOT_BE_PCT`) kuralları açıksa onların sayısı da yazılır. Kapanan işlemin neti emir defteri
   kayması dahil sayılır (canlıdaki gibi). A, B ve C aynı kuralı kullanır.
+- **♻️ Başabaştan sonra yeniden giriş satırı** (rapor başlığında, `FUTURES_BE_REENTRY_X` açıkken, dalga modunda): ek
+  pozisyon başabaşla kapandıktan sonra aynı coine yeniden girilen işlem sayısını ve işlem başı netini (A) gösterir. A, B ve
+  C aynı kuralı kullanır.
 - **🔱 Derin ek pozisyon satırı** (rapor başlığında, `FUTURES_EXTRA_DEEP_X` açıkken, dalga modunda): başka pozisyon
   açıkken düşüşü çöküş eşiğinin X katı ya da fazlası olan çöküşte büyük boyla açılan işlem sayısını (A) gösterir. A, B ve
   C aynı kuralı kullanır.

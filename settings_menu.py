@@ -27,7 +27,8 @@ from config import (futures_scan_shifts, futures_snapshot_on, futures_streak_on,
                     FUTURES_ENTRY_ORDERS, FUTURES_PHASE6_OFF, FUTURES_PHASE6_PRESET, FUTURES_PHASE6_SINGLE_PRESET,
                     FUTURES_PHASE8_OFF, FUTURES_PHASE9_OFF, FUTURES_GRID_PRESETS, FUTURES_LIQ_SOURCES, FUTURES_RECOMMENDED, FUTURES_SIDES,
                     FUTURES_TACTIC_EXITS, FUTURES_TACTICS, FUTURES_TP_ORDERS, FUTURES_UNIVERSE_MODES, futures_be_trigger,
-                    futures_hold_minutes, tr_from,
+                    futures_hold_minutes, tr_from, BE_REENTRY_TP_PCT, BE_REENTRY_SL_PCT, BE_REENTRY_BE_PCT,
+                    BE_REENTRY_FLOOR_PCT, BE_REENTRY_HOLD_MIN,
                     futures_coin_list, futures_crash_rules,
                     futures_funding_rules, futures_liq_distance_pct, futures_modules, futures_pump_rules,
                     futures_dd_factor, futures_slot_share, futures_wave_rules, is_futures, is_rotation,
@@ -102,6 +103,8 @@ STREAK_HOT_SIZE_CHOICES = (100, 125, 150)      # Seri: sıcak seride ek pozisyon
 STREAK_HOT_DEEP_SIZE_CHOICES = (100, 120, 150)  # Sıcak seride derin ek pozisyonun ek boyu % (rapor 36)
 STREAK_HOT_DEEP_TP_CHOICES = (0, 7, 8, 9)       # Sıcak seride derin ek pozisyonun Kâr Al'ı % (0 = kapalı)
 STREAK_HOT_BE_CHOICES = (0, 0.6, 0.8, 1.0)       # Sıcak seride ek pozisyonun başabaş tetiği % (0 = kapalı; rapor 38)
+BE_REENTRY_X_CHOICES = (0, 1.5, 2)               # Başabaştan sonra yeniden giriş: en az düşüş / eşik (0 = kapalı; rapor 40)
+BE_REENTRY_SIZE_CHOICES = (50, 100)              # Yeniden girişin boyu (normal ek pozisyonun %'si)
 PAGE_TEXT_MAX = 3800        # Telegram mesajı 4096 karakter (gönderici 4000'de keser); açıklamalar sığdığı kadar eklenir
 BASIS_SIZE_CHOICES = (100, 130, 150)       # Vadeli-spot farkına göre boy (rapor 17 araştırması, 22 Kasım)
 BASIS_DEEP_CHOICES = (0.3, 0.5, 0.7)
@@ -504,6 +507,13 @@ PAGES: Dict[str, Page] = {
         Row("FUTURES_STREAK_HOT_BE_PCT", icon="🔓", values=STREAK_HOT_BE_CHOICES,
             fmt=_off("sıcak ek: normal başabaş", lambda v: f"sıcak ek: başabaş +%{v:g}"),
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.breakeven_enabled, per_row=4),
+        Row("FUTURES_BE_REENTRY_X", icon="♻️", values=BE_REENTRY_X_CHOICES,
+            fmt=_off("başabaştan sonra yeniden giriş yok", lambda v: f"yeniden giriş: ≥ eşik ×{v:g}"),
+            show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.breakeven_enabled, per_row=3),
+        Row("FUTURES_BE_REENTRY_SIZE_PCT", icon="📐", values=BE_REENTRY_SIZE_CHOICES,
+            fmt=lambda v: f"yeniden giriş boyu %{float(v):g}",
+            show=lambda cfg: (_crash(cfg) and cfg.futures_max_positions > 1 and cfg.breakeven_enabled
+                              and cfg.futures_be_reentry_x > 0), per_row=2),
         Row("FUTURES_LEVERAGE", icon="⚡", values=(2, 3, 4), fmt=lambda v: f"{v}x",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1, per_row=3),
         Row("FUTURES_EXTRA_SIZE_PCT", icon="📏", values=(100, 50, 25, 16.7), fmt=lambda v: "ek: eşit" if float(v) >= 100
@@ -1221,6 +1231,12 @@ class SettingsMenu:
         if wave:
             lines.append(f"📉 Dalga eşikleri: son 1 saatte ≥{cfg.futures_wave_breadth} coin %3+ düşerken "
                          + " veya ".join(f"{h} saatte %{p:g}" for h, p in wave) + " düşüş de sinyal.")
+        if k > 1 and cfg.breakeven_enabled and cfg.futures_be_reentry_x > 0:
+            size = (f", boy %{cfg.futures_be_reentry_size_pct:g}" if cfg.futures_be_reentry_size_pct < 100 else "")
+            lines.append(f"♻️ Başabaştan sonra yeniden giriş: ek pozisyon başabaşla kapanınca (düşüş ≥ eşik "
+                         f"×{cfg.futures_be_reentry_x:g}, dalgada başka pozisyon açıkken) aynı coine hemen girilir: Kâr Al "
+                         f"%{BE_REENTRY_TP_PCT:g}, zarar kes %{BE_REENTRY_SL_PCT:g}, başabaş +%{BE_REENTRY_BE_PCT:g} → "
+                         f"+%{BE_REENTRY_FLOOR_PCT:g}, {BE_REENTRY_HOLD_MIN} dk{size}.")
         if k > 1 and cfg.breakeven_enabled and futures_be_trigger(cfg, 1) != cfg.breakeven_trigger_pct:
             lines.append(f"🔒 Ek pozisyon başabaşı (Faz 8): fiyat +%{cfg.futures_extra_be_trigger_pct:g}'e gelince stop "
                          f"girişin +%{cfg.breakeven_floor_pct:g} üstüne (ilk pozisyonda +%{cfg.breakeven_trigger_pct:g}).")

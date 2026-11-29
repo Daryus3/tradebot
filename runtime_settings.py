@@ -267,6 +267,11 @@ EDITABLE: Dict[str, Setting] = {
                                         "Sıcak seride ek pozisyonlara 24 saat freni uygulanmasın"),
     "FUTURES_STREAK_HOT_BE_PCT": Setting("futures_streak_hot_be_pct", "float",
                                          "Sıcak seride ek pozisyonun başabaş tetiği (fiyat %; 0 = kapalı)"),
+    "FUTURES_BE_REENTRY_X": Setting("futures_be_reentry_x", "float",
+                                    "Başabaştan sonra yeniden giriş: çöküş düşüşü eşiğin bu katı ve üstündeyse "
+                                    "(0 = kapalı; 1-10)"),
+    "FUTURES_BE_REENTRY_SIZE_PCT": Setting("futures_be_reentry_size_pct", "float",
+                                           "Yeniden girişin boyu, normal ek pozisyonun %'si (10-100)"),
     "FUTURES_FALL7_BTC_PCT": Setting("futures_fall7_btc_pct", "float",
                                      "Düşen bıçak + piyasa düşüşü: BTC de son 7 günde bu kadar %'den fazla düştüyse bıçak "
                                      "coininde hafif çöküşe girilmez (0 = kapalı; 2-50)"),
