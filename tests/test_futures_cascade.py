@@ -38,7 +38,7 @@ def flat(n=300):
 def test_cascade_settings_defaults_validation_env_notes(fcfg, monkeypatch, tmp_path):
     assert (fcfg.futures_max_positions, fcfg.futures_extra_breadth) == (1, 8)
     assert (fcfg.futures_isolated_size_pct, fcfg.futures_isolated_breadth) == (100.0, 2)
-    for bad in (dict(futures_max_positions=0), dict(futures_max_positions=6), dict(futures_extra_breadth=0),
+    for bad in (dict(futures_max_positions=0), dict(futures_max_positions=7), dict(futures_extra_breadth=0),
                 dict(futures_isolated_size_pct=5.0), dict(futures_isolated_size_pct=120.0),
                 dict(futures_isolated_breadth=0)):
         with pytest.raises(ConfigError):

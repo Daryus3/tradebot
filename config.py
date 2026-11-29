@@ -114,7 +114,9 @@ FUTURES_UNIVERSE_MODES = ("avg", "daily")
 #       FUTURES_EXTRA_BREADTH veya üstündeyken açılır.
 #   FUTURES_ISOLATED_SIZE_PCT = genişlik FUTURES_ISOLATED_BREADTH'in altındaysa ("yalnız çöküş") pozisyon büyüklüğü (%);
 #       100 = tam (kapalı), 50 = yarım.
-FUTURES_MAX_POSITIONS_LIMIT = 5
+# Üst sınır 6 (rapor 41: 6 pozisyon + 10x + fren boyu %35). Açık pozisyon başına her ~2 sn'de 2 Binance isteği gider;
+# büyük hesap kuralıyla +2 ek yuva dahil en çok 8 pozisyonda istek ağırlığı dakikada ~1.500 (sınır 2.400).
+FUTURES_MAX_POSITIONS_LIMIT = 6
 # Telegram → 🌊 Dalga modu → Faz 5 seti (2020-2026, 1 dk): 2 pozisyon, 3x, ek pozisyon ≥8 coin, yalnız çöküş yarım.
 # #2'nin giriş / çıkış ayarlarıyla birlikte kullanılır (onlar değişmez). Daha çok işlem ve kâr, ama daha yüksek risk
 # (kötümser stop dolumunda Mayıs 2021'de eridi); ayrıntı README.

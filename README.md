@@ -3611,6 +3611,65 @@ Okuma:
   (sayısı ve işlem başı neti), tek kural tablosunda çevre satırları.
 - **Öneri:** `FUTURES_BE_REENTRY_X=1.5`, `FUTURES_BE_REENTRY_SIZE_PCT=50`.
 
+#### Rapor 41 araştırması: yeniden girişin uzantıları ve riski yaymak (Kasım 2026)
+Taban: H15 (rapor 40 ayarı: H14 + başabaştan sonra yeniden giriş 1.5 / %50), **4.000 USDT**, 10 çekiliş, her ayın 1'inde
+başlayan 71 hesap. Şimdiki: 12 ay ortanca +%6.237, %60'ı aşan düşüş 4, alt çeyrek +%2.769, kill-switch 0; canlıda ölçülen
+giriş dolumunda +%5.069 / 7 / +%2.564.
+
+Sunucudaki rapor (rapor 13, tek çekiliş): A'da 725 yeniden giriş, işlem başı net +%0.43; "yeniden giriş kapalı" satırı ▼
+(+%194.127 → +%185.302). 71 hesabın 12 ay ortancası +%6.898 → +%6.787: raporun gösterdiği 0. çekiliş, kuralın ortancayı
+düşürdüğü iki çekilişten biri (−%133); 10 çekilişin 8'inde ortanca, hepsinde A daha iyi.
+
+**Ön eleme (H15 işlemleri; kapanıştan sonra aynı coine yeniden long, yeniden girişin çıkışlarıyla):** Kâr Al'dan sonra
++%0.09 / −%0.04 (2020-23'te eksi), zaman stopundan sonra ~0, ilk pozisyonun başabaşından sonra ~0; ek pozisyonun zarar
+kesinden sonra (dalgada, oran ≥ 1.5) +%0.42 / +%0.59, yeniden girişin kendi başabaşından sonra +%0.57 / +%0.70, oran < 1.5
+olan ek pozisyonun başabaşından sonra +%0.55 / +%0.61, sıcak seride yeniden giriş +%1.10 / +%1.20.
+
+| Fikir | 12 ay ortanca (eşleştirmeli) | Karar |
+|---|---|---|
+| Yeniden giriş oran ≥ 1.25 (ek pozisyonlar zaten ≥ 1.35) | 2/10 −%185 | Kötü |
+| Yeniden giriş zinciri 2 · zarar kesten sonra da · ikisi + oran 1.25 | 5/10 ±0 · 6/10 +%37 (alt çeyrek 3/10) · 2/10 −%475 | Etkisiz / kötü |
+| Sıcak seride yeniden giriş tam boy · ×1.5 | 8/10 +%127 (canlı 9/10 +%73) · 8/10 +%104 | Küçük; eklenmedi |
+| Büyük coinlerde (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LTC) düşük eşik (1 saatte %4) | Gölge işlem başı −%0.04 (olağan eşikte +%0.09) | Elendi |
+| Vadeli-spot farkı derin işlemde başabaş +%0.8 / +%1.5 · Kâr Al %7 / %8 · 60 dk | 0-4/10 | Kötü |
+| Ek pozisyon ilkinin %25'i · %20'si | 0/10 −%620 · 3/10 −%170 | Kötü |
+
+**Riski yaymak: pozisyon sayısı + kaldıraç + 24 saat freni (eşleştirmeli; ilk pozisyonun büyüklüğü ×kaldıraç neredeyse
+sabit kalır: 6 pozisyonda bakiyenin %51.8'i × 10x ≈ 4 pozisyonda %63.3 × 8x):**
+
+| Ayar | Normal maliyet: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli | Canlı dolum: 12 ay ortanca / %60+ / alt çeyrek | Eşleştirmeli |
+|---|---|---|---|---|
+| Şimdiki (H15: 4 pozisyon, 8x, fren boyu %50) | +%6.237 / 4 / +%2.769 | – | +%5.069 / 7 / +%2.564 | – |
+| 9x | +%7.116 / 11.5 / +%2.894 | 10/10 +%798, %60+ +6.5 | +%5.526 / 16.5 / +%2.620 | 10/10 +%494, %60+ +8.5, zararda +1 |
+| 5 pozisyon (8x) · 5 pozisyon + 9x | +%5.783 / 1.5 · +%6.750 / 8 | 0/10 −%574 · 10/10 +%368, %60+ +2.5 | · +%5.330 / 8.5 | · 9/10 +%525, %60+ +1 |
+| 5 pozisyon + 9x + fren boyu %35 | +%6.638 / 2 / +%3.028 | 9/10 +%412, %60+ −2.5 | +%5.400 / 4 / +%2.639 | 9/10 +%575, %60+ −4.5 |
+| 6 pozisyon + 9x · + fren boyu %35 | +%6.562 / 3 · +%6.496 / 0 | 9/10 +%231 · 8/10 +%96 | +%5.339 / 4 · +%5.100 / 0.5 | 9/10 +%181 · 7/10 +%203 |
+| **6 pozisyon + 10x + fren boyu %35** | **+%7.228 / 2 / +%3.107** | **10/10 +%995, alt çeyrek 10/10, %60+ −3** | **+%5.894 / 3 / +%2.899** | **10/10 +%964, alt çeyrek 10/10, %60+ −4.5** |
+| 6 pozisyon + 10x + fren boyu %25 · 7 pozisyon + 10x + fren %35 | | | +%5.573 / 1 · +%5.472 / 4 | 10/10 +%805 · 9/10 +%528 |
+| 5 pozisyon + 10x + fren %35 · 6 pozisyon + 11x + fren %35 | +%7.224 / 6 · | 10/10 +%1.176, %60+ +2 · | +%5.723 / 7.5 · +%6.200 / 10.5 | 10/10 +%951 · 10/10 +%1.321, %60+ +2 |
+| 6 pozisyon + 10x (fren %50) · 5 pozisyon + 10x | +%7.101 / 12.5 · +%7.173 / 13.5 | %60+ +6 · %60+ +10.5, kill | | |
+
+| Stres (0. çekiliş, 71 hesap) | Şimdiki (H15) | 6 poz + 10x + fren %35 | 5 poz + 9x + fren %35 | 6 poz + 9x + fren %35 |
+|---|---|---|---|---|
+| Kötümser stop dolumu (en kötü durum) | ortanca +%836, alt çeyrek +%96, zararda 15, %60+ 49, kill 8 | +%1.155, +%153, 13, 41, **11** | +%933, +%114, 10, 43, 7 | +%1.170, +%195, 10, 35, 5 |
+| 3 kat kayma | +%5.110, +%1.375, zararda 2, %60+ 16, kill 0 | +%5.972, +%2.444, 0, 11, 0 | +%5.470, +%1.911, 2, 6, 0 | +%5.408, +%2.353, 1, 4, 0 |
+| Canlı dolum + 3 kat kayma | +%5.151, +%1.822, zararda 2, %60+ 27, kill 0 | +%6.277, +%2.459, 2, 18, 0 | +%6.035, +%1.954, 2, 13, 0 | +%5.456, +%1.355, 2, 12, 0 |
+
+Okuma:
+- Tek başına kaldıracı artırmak düşüşü büyütüyor (9x: %60+ 4 → 11.5). Pozisyon sayısını artırıp freni sıkılaştırınca aynı
+  kaldıraçla düşüş azalıyor: ilk pozisyonun teminat × kaldıraç büyüklüğü neredeyse aynı kalıyor, dalgada daha çok ek
+  pozisyon açılıyor, bakiye 24 saatin zirvesinin %10 altına inince yeni pozisyonlar %35 boy.
+- **6 pozisyon + 10x + fren boyu %35:** normal maliyette ve canlı dolumda 10 çekilişin 10'unda iyi (+%995 / +%964), alt
+  çeyrek 10/10 iyi, %60'ı aşan düşüş 4 → 2 / 7 → 3; A 7,69 → 8,58 milyon; seçim / doğrulama yıllık +578 / +603 → +599 /
+  +617; her dönem iyi (2021 +%8.019 → +%9.186, 2022 +%466 → +%571, 2023-25 +%6.293 → +%7.061). Komşular (fren %25, 7
+  pozisyon, 5 pozisyon + 10x) 9-10/10. **Bedeli:** 10x'te likidasyon fiyatın ~%9.5 ters gitmesinde (8x'te ~%12); stop
+  dolumunun çok kötü olduğu en kötü senaryoda kill-switch 8 → 11.
+- Daha temkinli seçenek: **5 pozisyon + 9x + fren boyu %35** (9/10 +%412 / canlı 9/10 +%575, düşüş azalıyor, en kötü
+  senaryoda kill-switch 8 → 7).
+- **Değişiklik:** `FUTURES_MAX_POSITIONS` üst sınırı 5 → 6 (açık pozisyon başına Binance istek yükü yüzünden daha
+  yükseği açılmadı); Telegram 🌊 Dalga modu satırında 5 ve 6 seçenekleri. Yeni kural yok; mevcut ayarların birleşimi.
+- **Öneri:** `FUTURES_MAX_POSITIONS=6`, `FUTURES_LEVERAGE=10`, `FUTURES_DAY_BRAKE_SIZE_PCT=35`.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
