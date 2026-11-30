@@ -3765,6 +3765,57 @@ tabanlarına göre):
   %10 / %15 / %20 / %25 (derinliğe göre boy kapalıysa %20 + kapasite önceliği); yeni isteğe bağlı derin çöküş sınırı.
 - **Öneri:** `FUTURES_DEPTH_CAP_PCT=20`.
 
+#### Rapor 43 araştırması: ek pozisyon kapısı ve elenen yeni fikirler (Kasım 2026)
+Taban: H17 (rapor 42 önerisi: H16 + derinlik sınırı %20; sunucudaki rapor bu ayarla), **4.000 USDT**, 10 çekiliş, her
+ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%8.987, %60'ı aşan düşüş 2.5, alt çeyrek +%4.404; canlıda ölçülen
+giriş dolumunda (+%0.067: sunucudaki raporun 11 canlı girişinin ortalamasıyla aynı) +%7.237 / 3 / +%3.655. Sunucudaki
+rapor (tek çekiliş): A 10,16 milyon, 71 hesap ortancası +%9.815, %60+ 2, kill-switch 0.
+
+**Elenen yeni fikirler (eşleştirmeli, H17'ye göre: 12 ay ortanca / alt çeyrek / %60'ı aşan düşüş):**
+
+| Fikir | 12 ay ortanca | Alt çeyrek | %60+ |
+|---|---|---|---|
+| Büyük hesapta (bakiye ≥20 bin) ek pozisyon ×2 — boştaki teminatı kullanmak | 9/10 +%645 | 7/10 | 2.5 → 10.5 |
+| Aynı, bakiye ≥100 bin: ×2 · ×3 | 6/10 +%60 · 6/10 +%92 | 2/10 · 4/10 | +1 · +3.5 |
+| Büyük hesapta 4 ek yuva (8 yerine en fazla 10 pozisyon) · ek yuva en güçlü %40'a · ikisi | 7/10 +%139 · 5/10 +%7 · 8/10 +%191 | 5/10 · 6/10 · 4/10 | +5 · 0 · +5 |
+| Derin çöküşte (düşüş ≥ eşik ×2) Kâr Al %7 · zaman stopu 90 dk · ilk pozisyon başabaşı +%1.5 | 3/10 −%227 · 6/10 +%67 · 2/10 −%188 | 1/10 · 3/10 · 1/10 | |
+| Büyük dalgada (≥20 coin) ilk pozisyon Kâr Al %7 | 4/10 −%69 | 3/10 | |
+| Büyük dalgada (≥20 coin) ek pozisyon ×1.5 · ×2 | 6/10 +%176 · 7/10 +%113 | 6/10 · 6/10 | +6.5 · +9.5 |
+| Büyük yuvayı yalnız çöküşe kaptırmamak (açık pozisyonların hepsi yalnız çöküşteyse dalga sinyali ilk boyla) | 4/10 ±0 | 6/10 | +1 |
+| Zayıf ek pozisyon (düşüş < eşik ×1.5) yalnız ≥15 coinde | 2/10 −%58 | 3/10 | −1.5 |
+| Yalnız çöküşte düşüş < eşik ×1.25 · ×2 ise girmemek | 4/10 −%442 · 4/10 −%74 | 1/10 · 1/10 | |
+| İlk pozisyonda seri: soğukta %60 · sıcakta %115 | 4/10 −%58 · 8/10 +%234 | 2/10 · 3/10 | −1 · +2.5 |
+| Orta dalgada (8-9 coin) yalnız derin çöküşe ek pozisyon (≥ eşik ×1.5 / ×2) | 8/10 +%159 · 5/10 +%47 | 6/10 · 6/10 | |
+
+Ön elemeler (sabit tutar, 2 çekiliş): günün saati ve haftanın günü işlem başı netini değiştirmiyor ya da fark dönemden
+döneme tersine dönüyor (03-06 UTC: 2020-23 +%0.27, 2024-26 +%0.92; hafta sonu farkı 2024 sonrası yok); hiçbir dilim eksi
+değil, kural yok. Yalnız çöküşte açılan ilk pozisyon (genişlik 0-2) işlem başı yalnız +%0.04-0.06, ama bu işlemleri atlamak
+ya da küçültmek 12 ay ortancasını düşürüyor (yukarıdaki satırlar; rapor 42'de boy %25 1/10).
+
+**Ek pozisyon kapısı ≥8 coin** (`FUTURES_EXTRA_BREADTH=8`; rapor Faz 6'da küçük hesap ve 3-5x için 10 önerilmişti,
+sunucudaki raporda ▲):
+
+| | Normal maliyet | Canlı dolum | Emir defteri kayması ×1.5 | Kayma ×2 |
+|---|---|---|---|---|
+| Ek ≥8 coin (eşleştirmeli) | 7/10 +%138, alt çeyrek 6/10, %60+ 2.5 → 2 | 7/10 +%120, %60+ aynı | 10/10 +%270 | 10/10 +%187, alt çeyrek 4/10 |
+| Derin çöküş sınırı %25 (×2) + ek ≥8 | 9/10 +%648, alt çeyrek 9/10, %60+ +1 | 10/10 +%517, alt çeyrek 7/10 | | 9/10 +%231, alt çeyrek 3/10, %60+ +1.5 |
+| Derin çöküş sınırı %30 (×2) + ek ≥8 | 10/10 +%1.101, alt çeyrek 9/10, %60+ 2.5 → 3 | 10/10 +%930, %60+ aynı | 10/10 +%669, alt çeyrek 8/10 | 7/10 +%348, alt çeyrek 3/10, %60+ +2 |
+
+| Stres (0. çekiliş; ortanca / alt çeyrek / zararda / %60+ / kill) | H17 | Ek ≥8 | Derin %25 + ek ≥8 | Derin %30 + ek ≥8 |
+|---|---|---|---|---|
+| Kötümser stop dolumu | +%974 / +%206 / 11 / 48 / 9 | +%980 / +%277 / 10 / 47 / 7 | +%1.017 / +%233 / 10 / 47 / 7 | +%839 / +%258 / 11 / 47 / 9 |
+| 3 kat kayma | +%7.032 / +%2.409 / 0 / 4 / 0 | +%7.371 / +%2.578 / 0 / 1 / 0 | +%7.778 / +%2.487 / 0 / 1 / 0 | +%8.585 / +%2.401 / 0 / 1 / 0 |
+| Canlı dolum + 3 kat kayma | +%7.171 / +%2.439 / 2 / 18 / 0 | +%7.352 / +%2.473 / 2 / 13 / 0 | +%7.796 / +%2.316 / 2 / 13 / 0 | +%8.320 / +%2.315 / 2 / 13 / 0 |
+
+- **Ek ≥8 coin** küçük ama her koşulda tutarlı: ortanca 10 çekilişin 7-10'unda daha iyi, düşüş artmıyor; stres
+  senaryolarının hepsinde şimdikinden iyi (kötümser stopta kill-switch 9 → 7, 3 kat kaymada %60+ 4 → 1).
+- **Derin çöküş sınırı** (rapor 42, isteğe bağlı) ek ≥8 ile birlikte en çok kârı veriyor; tek başına düşüşü artırıyordu,
+  ek ≥8 ile canlı dolumda %60+ artmıyor. Ama emir defteri kayması 2 katında alt çeyrek kötüleşiyor (3/10) ve %60+
+  1.5-2 artıyor: kazanç kayma modelinin doğruluğuna bağlı. Resmi motor (`FUTURES_DEPTH_CAP_DEEP_PCT`) araştırma
+  kancasıyla 710 hesap-çekilişte birebir aynı.
+- **Kod değişikliği yok.** **Öneri:** `FUTURES_EXTRA_BREADTH=8`. İsteğe bağlı (daha agresif): hesap derinlik sınırına
+  takılacak büyüklüğe gelip canlı giriş kayması backtestin varsayımına yakın kalırsa `FUTURES_DEPTH_CAP_DEEP_PCT=25`.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
