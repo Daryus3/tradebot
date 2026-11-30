@@ -154,6 +154,7 @@ Bot **yalnızca sizin sohbetinizden** (`TELEGRAM_CHAT_ID`) gelen komutları ve m
 | 🔎 Piyasayı Tara | En hacimli 40 coinde "dipte olup hacmi artan"ları listeler (bilgi amaçlı, alım yapmaz) |
 | 📶 Gecikme · 📜 Son Loglar · 🌐 IP | Binance'e ms gecikme, son 15 log satırı, sunucunun dış IP'si |
 | 🔄 Sunucu Reset | Bot servisini yeniden başlatır (onay ister; ayrıntı VPS_KURULUM.md) |
+| ↩️ Son değişikliği geri al | Menüden / `/ayar` ile yapılan son ayar değişikliğini gösterir ve onaylanınca eski değeri geri yükler (aşağıda). Yalnızca geri alınacak değişiklik varken görünür; ayar sayfalarının altında da var |
 
 **⚡ Vadeli stratejide ⚙️ Ayarlar:** kaldıraç (1x-20x hazır + ±1x), teminat (serbest bakiyenin %25 / 50 / 75 / 95'i)
 ve alt sayfalar: **🧭 Giriş sinyali** (taktik; çöküş eşiği %6-15, ölçüm süresi 1-24 saat, ➕ ek pencereler (VEYA: 1 sa %5-7, 12 sa %15), 📐 oynaklık eşiği (σ), ✅ teyit (sadece kapanış / hacim zirvesi / ilk yeşil mum, izleme süresi), 🏆 / 🥈 ızgara testinin en iyi iki seti, likidasyon dalgası şartı;
@@ -170,6 +171,13 @@ başlasa da kalır; `.env`, `ayarlar.env`'yi ezer). Diğer ayarlar için `/ayar 
 kill-switch'i gevşetmek (limiti büyütmek; sıkılaştırmak hemen uygulanır, şu anki toplam zararın altında bir limit hiç
 seçilemez), vadelide stop güvencesini kapatmak ve vadeli taktiği değiştirmek (o taktiğin çıkış ayarları da yüklenir).
 
+**Yanlışlıkla değiştirilen ayarı geri almak:** menüdeki **↩️ Son değişikliği geri al** düğmesi (ya da `/geri`) en son
+ayar değişikliğini gösterir (hangi ayar, şimdiki → eski değer, ne zaman) ve ✅ ile onaylanınca eski değeri bota ve
+`.env`'ye geri yazar. Art arda basınca daha eski değişikliklere gider (son 20 değişiklik saklanır; bot yeniden başlasa da
+kalır). Hazır ayar setleri gibi birden çok ayarı birlikte değiştiren düğmeler tek seferde geri alınır. Kill-switch
+korumaları geri almada da geçerli (gevşetmek onay ister, şu anki zararın altında kalan limit seçilemez). Strateji
+değiştirme bu geçmişe girmez (stratejiyi geri seçince eski grubun ayarları zaten yüklenir).
+
 | Komut | Ne yapar? |
 |---|---|
 | `/durum` · `/pozisyon` · `/bakiye` | Genel durum; pozisyonların K/Z, hedef ve stop fiyatları; bakiye (TL karşılığıyla) |
@@ -182,6 +190,7 @@ seçilemez), vadelide stop güvencesini kapatmak ve vadeli taktiği değiştirme
 | `/sermayeekle 10` | Hesaba eklediğiniz parayı bota tanıtır (onay ister) |
 | `/ayarlar` · `/ping` · `/yardim` | Ayarlar, "çalışıyor musun?", komut listesi |
 | `/menu` · `/ayar tp 2.5` | Kontrol paneli; tek bir ayarı değiştirme |
+| `/geri` | Son ayar değişikliğini geri alır (onay ister; menüdeki ↩️ düğmesiyle aynı) |
 | `/piyasa` · `/gecikme` · `/loglar` · `/ip` | Piyasa taraması, ağ gecikmesi, son loglar, dış IP |
 | `/sistem` (ya da `/sunucu`) | Sunucu durumu: RAM ve takas kullanımı, botun belleği, işlemci yükü, disk, açık kalma süresi, sıcaklık (menüde 🖥️ Sunucu Durumu). Sanal sunucularda (VPS) donanım sıcaklığı genelde görünmez; bot bunu yazar |
 | `/pano` · `/toz` | Canlı K/Z panosu (aç / kapat); tozları BNB'ye çevir |

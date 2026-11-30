@@ -59,6 +59,7 @@ COMMAND_MENU = [
     ("sermayeekle", "Hesaba eklediğiniz parayı bota tanıtın: /sermayeekle 10"),
     ("ayarlar", "Geçerli kurallar ve ayarlar"),
     ("ayar", "Ayar değiştir: /ayar tp 2.5"),
+    ("geri", "Son ayar değişikliğini geri al"),
     ("piyasa", "Piyasayı tara: dipte olup hacmi artan coinler"),
     ("gecikme", "Binance'e ağ gecikmesi (ms)"),
     ("loglar", "Son 15 log satırı"),
@@ -264,7 +265,8 @@ class ConflictError(Exception):
 @dataclass
 class PendingConfirm:
     action: str            # sell | sellall | close | addcap | restart | strategy (symbol = strateji adı) |
-    #                        setting (symbol = ayar sayfası, values = yazılacak ayarlar)
+    #                        setting (symbol = ayar sayfası, values = yazılacak ayarlar) |
+    #                        undo (values = geri yüklenecek ayarlar, amount = geri alınan değişikliğin zamanı)
     symbol: str = ""
     amount: float = 0.0
     expires: float = 0.0
@@ -536,6 +538,10 @@ class CommandProcessor:
 
     cmd_panel = cmd_menu
 
+    def cmd_geri(self, args) -> None:
+        """Son ayar değişikliğini geri al (menüdeki ↩️ düğmesiyle aynı; onay ister)."""
+        self.panel.ask_undo()
+
     def cmd_ayar(self, args) -> None:
         self.panel.set_from_text(args)
 
@@ -701,6 +707,8 @@ class CommandProcessor:
             self.panel.apply_strategy(pending.symbol)
         elif pending.action == "setting":
             self.panel.apply_confirmed(pending)
+        elif pending.action == "undo":
+            self.panel.apply_undo(pending)
         elif pending.action == "question":
             token, _, choice = pending.symbol.partition(":")
             self.bot.smart.answer(token, choice, confirmed=True)

@@ -24,6 +24,7 @@ log = get_logger()
 
 
 RECENT_TRADES_KEEP = 50          # Seri kuralı (FUTURES_STREAK_*) için saklanan son işlem sayısı (en çok 50)
+SETTINGS_UNDO_KEEP = 20          # Telegram'dan geri alınabilecek son ayar değişikliği sayısı
 
 @dataclass
 class BotState:
@@ -84,6 +85,17 @@ class BotState:
     # Seri (FUTURES_STREAK_*): son kapanan vadeli işlemler [kapanış zamanı, işlem başı net %] (en yenisi sonda, en fazla
     # RECENT_TRADES_KEEP kayıt)
     recent_trades: List[List[float]] = field(default_factory=list)
+    # Telegram menüsünden / /ayar ile yapılan son ayar değişiklikleri (en yenisi sonda, en fazla SETTINGS_UNDO_KEEP):
+    # {"t": zaman, "old": {AYAR: önceki değer}, "new": {AYAR: yeni değer}}. "↩️ Son değişikliği geri al" (/geri) bunu
+    # kullanır: her basış en son değişikliği geri alır, art arda basınca daha eskilere gider.
+    settings_undo: List[Dict[str, object]] = field(default_factory=list)
+    settings_undo_seq: int = 0       # Geçmiş kayıtlarının sıra numarası (onay beklerken geçmiş değişti mi diye bakılır)
+
+    def note_setting_change(self, now: float, old: Dict[str, str], new: Dict[str, str]) -> None:
+        """Ayar değişikliğini geri alma geçmişine yazar (en fazla SETTINGS_UNDO_KEEP kayıt)."""
+        self.settings_undo_seq += 1
+        self.settings_undo.append({"n": self.settings_undo_seq, "t": round(now, 3), "old": dict(old), "new": dict(new)})
+        del self.settings_undo[:-SETTINGS_UNDO_KEEP]
 
     def note_trade(self, now: float, net_pct: float) -> None:
         """Seri kuralı için kapanan işlemin işlem başı netini (%) kaydeder (en fazla RECENT_TRADES_KEEP kayıt)."""

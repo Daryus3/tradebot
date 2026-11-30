@@ -768,6 +768,8 @@ class SettingsMenu:
                     out.append(merged)
             else:
                 out.extend(self._render(pid, item, cfg))
+        if self.panel.bot.state.settings_undo:             # Son değişikliği geri al (geçmiş varsa)
+            out.append([("↩️ Son değişikliği geri al", "undo")])
         out.append(list(page.back))
         return out
 

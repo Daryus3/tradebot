@@ -38,6 +38,7 @@ RESTART_EXIT_CODE = 3          # systemd servisi (deploy/tradebot.service) bu ç
 LOG_TAIL_LINES = 15
 BLACKLIST_HOURS = 24
 # Tarama sürerken de hemen çalışan (yalnızca bilgi gösteren / menüde gezinen) düğmeler
+UNDO_LABEL = "↩️ Son değişikliği geri al"   # Ana menüde ve ayar sayfalarında (geçmiş varsa)
 READ_ONLY_CALLBACKS = frozenset({"menu", "st", "cfg", "cap", "strat", "ntf", "flt", "risk", "scan", "lat", "log",
                                  "ip", "sys", "x", "rst", "smart", "board", "dust", "bt", "pg"})
 # Ayar düğmeleri: kısa ad → (ayar, adım)
@@ -155,6 +156,7 @@ class ControlPanel:
             "dust": self.bot.smart.show_dust,
             "q": lambda: self.bot.smart.answer(arg, args[1] if len(args) > 1 else "", mid),
             "bt": lambda: self.backtest.handle(args, mid),
+            "undo": lambda: self.ask_undo(mid),
         }
         if action in simple:
             simple[action]()
@@ -222,6 +224,7 @@ class ControlPanel:
         keyboard = [
             [("📊 Durum", "st"), ("▶️ Devam", "resume") if state.paused else ("⏸️ Durdur", "pause")],
             [("⚙️ Ayarlar", "cfg"), ("💰 Sermaye", "cap")],
+            *([[(UNDO_LABEL, "undo")]] if state.settings_undo else []),
             [("🧭 Strateji", "strat"), ("🔔 Bildirim", "ntf")],
             [("🛡️ Filtreler", "flt"), ("🧯 Risk / Kill-switch", "risk")],
             [("🧠 Akıllı Yönetim", "smart"), ("📈 Canlı Pano", "board")],
@@ -246,18 +249,23 @@ class ControlPanel:
         (self.proc.cmd_durdur if paused else self.proc.cmd_devam)([])
         self.show_main(mid)
 
-    @staticmethod
-    def _back() -> List[Tuple[str, str]]:
-        return [("⬅️ Menü", "menu")]
+    def _back(self) -> List[Tuple[str, str]]:
+        """Alt menülerin son satırı: menüye dönüş; geri alınabilecek ayar değişikliği varsa geri alma düğmesi de."""
+        row = [("⬅️ Menü", "menu")]
+        if self.bot.state.settings_undo:
+            row.insert(0, ("↩️ Geri al", "undo"))
+        return row
 
     # ================================================================ ayar değiştirme
-    def set_values(self, values: Dict[str, object]) -> Tuple[bool, str]:
-        """Ayarları doğrular, bota uygular ve .env'ye yazar. (başarılı mı, mesaj)"""
+    def set_values(self, values: Dict[str, object], record: bool = True) -> Tuple[bool, str]:
+        """Ayarları doğrular, bota uygular ve .env'ye yazar. (başarılı mı, mesaj). `record`: değişiklik geri alma
+        geçmişine yazılır (↩️ Son değişikliği geri al / /geri; geri almanın kendisi yazılmaz)."""
         bot = self.bot
         try:
             new, notes = apply_settings(bot.cfg, values)
         except ConfigError as exc:
             return False, self._config_error(exc)
+        before = env_values(bot.cfg, list(values))
         saved = ""
         if bot.settings_path is not None:
             lines: Dict[str, Optional[str]] = dict(env_values(new, list(values)))
@@ -271,6 +279,12 @@ class ControlPanel:
         else:
             saved = "\n<i>(Ayar dosyası yok: değişiklik bot yeniden başlayana kadar geçerli.)</i>"
         bot.apply_config(new)
+        after = env_values(new, list(values))
+        changed = [k for k in values if before[k] != after[k]]
+        if record and changed:
+            bot.state.note_setting_change(self.proc.time_fn(), {k: before[k] for k in changed},
+                                          {k: after[k] for k in changed})
+            bot.store.save(bot.state)
         shown = ", ".join(f"{k}={format_value(getattr(new, EDITABLE[k].attr))}" for k in values)
         log.info("Ayar değiştirildi (Telegram): %s", shown)
         msg = f"✅ {esc(shown)}{saved}"
@@ -285,6 +299,71 @@ class ControlPanel:
     def _choose(self, key: str, value: str, view, mid: Optional[int]) -> None:
         _ok, msg = self.set_values({key: value})
         view(mid, msg)
+
+    # ================================================================ son değişikliği geri al
+    def _undo_lines(self, entry: Dict[str, object]) -> str:
+        """Geri alınacak değişikliğin satırları: ayar adı, şimdiki → eski değer."""
+        old, new = dict(entry.get("old") or {}), dict(entry.get("new") or {})
+        rows = []
+        for key, value in old.items():
+            label = EDITABLE[key].label if key in EDITABLE else key
+            rows.append(f"• {esc(label)} (<code>{esc(key)}</code>): {esc(new.get(key, '?'))} → <b>{esc(value)}</b>")
+        return "\n".join(rows)
+
+    def ask_undo(self, mid: Optional[int] = None) -> None:
+        """↩️ düğmesi / /geri: en son ayar değişikliğini gösterir ve geri almak için onay ister (kill-switch gibi
+        korumalar ayar değiştirirken olduğu gibi uygulanır)."""
+        history = self.bot.state.settings_undo
+        if not history:
+            self.proc.reply("ℹ️ Geri alınacak ayar değişikliği yok (yalnızca Telegram menüsünden ve /ayar ile yapılan "
+                            "değişiklikler kaydedilir).")
+            return
+        entry = history[-1]
+        values = {k: v for k, v in dict(entry.get("old") or {}).items() if k in EDITABLE}
+        try:
+            new, _notes = apply_settings(self.bot.cfg, values)
+        except ConfigError as exc:
+            self.proc.reply("⚠️ Son değişiklik şu anki ayarlarla geri alınamıyor: "
+                            + self._config_error(exc).replace("⚠️ ", "", 1))
+            return
+        refuse, extra = self._guard(new, values)
+        if refuse:
+            self.proc.reply(refuse)
+            return
+        when = datetime.fromtimestamp(float(entry.get("t", 0.0))).strftime("%d.%m %H:%M")
+        more = len(history) - 1
+        detail = (f"\n🕒 {when} değişikliği:\n{self._undo_lines(entry)}"
+                  + (f"\n<i>Sonra {more} eski değişiklik daha geri alınabilir.</i>" if more else "") + (extra or ""))
+        from commands import PendingConfirm
+        self.proc._ask(PendingConfirm("undo", amount=float(entry.get("n", 0)), values=values), detail,
+                       "Son ayar değişikliği geri alınsın mı?")
+
+    def apply_undo(self, pending) -> None:
+        """/evet ile onaylanan geri alma: onay beklerken başka değişiklik yapıldıysa (geçmişin sonu değiştiyse)
+        yapılmaz; geri alınan değişiklik geçmişten silinir (art arda geri almak daha eskilere gider)."""
+        bot = self.bot
+        history = bot.state.settings_undo
+        if not history or float(history[-1].get("n", 0)) != pending.amount:
+            self.proc.reply("ℹ️ Bu arada başka bir ayar değişti; geri almak için düğmeye yeniden basın.")
+            return
+        entry = history[-1]
+        values = dict(pending.values or {})
+        try:
+            new, _notes = apply_settings(bot.cfg, values)
+        except ConfigError as exc:
+            self.proc.reply(self._config_error(exc))
+            return
+        refuse, _extra = self._guard(new, values)
+        if refuse:
+            self.proc.reply(refuse)
+            return
+        ok, msg = self.set_values(values, record=False)
+        if ok:
+            history.pop()
+            bot.store.save(bot.state)
+            log.info("Ayar değişikliği geri alındı (Telegram): %s", ", ".join(f"{k}={v}" for k, v in values.items()))
+            msg = f"↩️ <b>Geri alındı</b>\n{self._undo_lines(entry)}\n{msg}"
+        self.proc.reply(msg)
 
     def request_change(self, values: Dict[str, object], done, mid: Optional[int] = None, origin: str = "",
                        ask: Optional[str] = None, question: str = "Ayar değiştirilsin mi?") -> None:
