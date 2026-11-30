@@ -3835,6 +3835,40 @@ aşan düşüş H17 → seçenek)
   sınıra takılan işlem: 10 bin USDT altında %6.8 (derin çöküşte %0.5), 10-30 bin %15 (%14), 30-100 bin %46 (%26.5), 100
   bin üstü %76 (%24). Bakiye ~10 bin USDT'nin altındayken derin %25 neredeyse hiçbir şeyi değiştirmez.
 
+#### Rapor 44 araştırması: yalnız çöküş çıkışları, dalga tazeliği, toplam tavan (Kasım 2026)
+Taban: H18 (rapor 43 önerisi: H17 + ek pozisyon kapısı ≥8 coin; sunucudaki rapor bu ayarla), **4.000 USDT**, 10 çekiliş,
+her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%9.104, %60'ı aşan düşüş 2, alt çeyrek +%4.455; canlıda
+ölçülen giriş dolumunda +%7.238 / 3 / +%3.626. Sunucudaki rapor (tek çekiliş): A 10,66 milyon, 71 hesap ortancası
++%10.262, %60+ 1, kill-switch 0; raporun ▲ satırları derinlik %25 ve derin çöküş sınırı (rapor 42-43'te sınandı).
+
+**Ön elemeler (sabit tutar, 2 çekiliş, 2020-23 / 2024-26):**
+- **Dalga tazeliği** (önceki dalgadan, yani genişliği ≥10 olan sinyalden, en az 6 saat önce, bu yana geçen süre): ek
+  pozisyonun işlem başı neti 3 günden uzun sakinlikten sonra +%0.62-0.79, 1-3 gün içindeki artçı dalgada +%0.33-0.36
+  (iki dönemde de aynı yön). İlk pozisyon 7 günden uzun sakinlikten sonra zayıf (+%0.18-0.21).
+- **Son fonlama oranı:** düzenli bir ilişki yok. **BTC 7 günlük getirisi:** ilk pozisyon BTC'nin yükseldiği haftalarda
+  daha zayıf (+%0.22, BTC %10+ düşmüşken +%0.45-0.49).
+
+**Sınanan kurallar (eşleştirmeli, H18'e göre: 12 ay ortanca / alt çeyrek / %60+):**
+
+| Fikir | 12 ay ortanca | Alt çeyrek | %60+ |
+|---|---|---|---|
+| Yalnız çöküşte Kâr Al %4 · %3 | 3/10 −%64 · 3/10 −%57 | 2/10 · 1/10 | |
+| Yalnız çöküşte zaman stopu 30 dk · başabaş +%0.7 · Kâr Al %4 + 30 dk | 2/10 · 0/10 −%535 · 2/10 | 4/10 · 1/10 · 1/10 | |
+| Derin çöküşte (≥ eşik ×2) zarar kes %6 | 5/10 +%112 | 3/10 | 2 → 6.5 |
+| Sığ çöküşte (< eşik ×1.25) zarar kes %4 | 0/10 −%797 | 0/10 | |
+| Taze dalgada (≥72 sa) ek pozisyon ×1.5 · çok taze (≥168 sa) ×2 | 6/10 +%176 · 3/10 | 6/10 · 5/10 | 2 → 10 · 2 → 12.5 |
+| Artçı dalgada (24-72 sa) ek pozisyon ×0.6 | 4/10 ±0 | 6/10 | aynı |
+| Uzun sakinlikte (≥168 sa) ilk pozisyon ×0.6 | 0/10 −%550 | 0/10 | |
+| Toplam açık pozisyon tavanı bakiyenin ×6 · ×8 katı | 0/10 −%2.488 · 0/10 −%877 | 0/10 · 1/10 | +0.5 · +1.5 |
+| Tavan ×7 + 11x · tavan ×8 + 12x | 0/10 · 9/10 +%164 | 0/10 · 3/10 | +2 · 2 → 12 |
+| (Kıyas) 11x, tavansız | 10/10 +%934 | 7/10 | 2 → 5.5 |
+
+- Taze dalganın işlem başı kazancı yüksek ama en büyük çöküşler (Mart 2020 gibi) tam da uzun sakinlikten sonra geliyor:
+  bu dalgalarda ek pozisyonu büyütmek düşüşü katlıyor. Yalnız çöküş işlemlerine özel çıkışlar, derinliğe göre zarar kes
+  ve toplam tavan da kötü. Kaldıraç (11x) bilinen kâr / düşüş takası (rapor 41).
+- **Kod değişikliği ve yeni öneri yok.** Mevcut isteğe bağlı seçenek aynı: derin çöküş sınırı
+  (`FUTURES_DEPTH_CAP_DEEP_PCT=25`, rapor 43'te ek ≥8 ile: canlı dolumda 10/10 +%441, kayma 2 katında 4/10).
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
