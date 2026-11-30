@@ -3816,6 +3816,25 @@ sunucudaki raporda ▲):
 - **Kod değişikliği yok.** **Öneri:** `FUTURES_EXTRA_BREADTH=8`. İsteğe bağlı (daha agresif): hesap derinlik sınırına
   takılacak büyüklüğe gelip canlı giriş kayması backtestin varsayımına yakın kalırsa `FUTURES_DEPTH_CAP_DEEP_PCT=25`.
 
+**Hangisi: yalnız ek ≥8, yalnız derin %25, ikisi birden?** (eşleştirmeli, H17'ye göre; 12 ay ortanca, parantezde %60'ı
+aşan düşüş H17 → seçenek)
+
+| Senaryo | Yalnız ek ≥8 | Yalnız derin %25 (×2) | İkisi birden |
+|---|---|---|---|
+| Normal maliyet | 7/10 +%138 (2.5 → 2) | 10/10 +%449 (2.5 → 2) | 9/10 +%648 (2.5 → 3) |
+| Canlı dolum | 7/10 +%120 (3 → 3) | 10/10 +%388 (3 → 3.5) | 10/10 +%517 (3 → 3.5) |
+| Emir defteri kayması ×1.5 | 10/10 +%270 (3 → 3) | 7/10 +%323 (3 → 3.5) | 10/10 +%579 (3 → 3) |
+| Emir defteri kayması ×2 | 10/10 +%187, alt çeyrek 4/10 (3 → 3) | 5/10 +%55, alt çeyrek 2/10 (3 → 4) | 9/10 +%231, alt çeyrek 3/10 (3 → 4.5) |
+| Kötümser stop (0. çekiliş; ortanca / alt çeyrek / kill) | +%980 / +%277 / 7 (H17: +%974 / +%206 / 9) | +%974 / +%116 / 9 | +%1.017 / +%233 / 7 |
+| Canlı dolum + 3 kat kayma (%60+) | 13 (H17: 18) | 19 | 13 |
+
+- İkisi birden, yalnız ek ≥8'e göre: ortanca normalde 8/10 +%404, canlıda 10/10 +%441, kayma ×1.5'te 8/10 +%301, kayma
+  ×2'de 4/10 −%21 (%60+ +0.5 … +1.5). İkisi birden, yalnız derin %25'e göre: her senaryoda 8-9/10 daha iyi, risk aynı ya
+  da az: derin %25 tek başına açılmamalı.
+- Derin çöküş sınırı yalnız sınıra takılan pozisyonu etkiler. A'da (H17 + ek ≥8, 0. çekiliş) girişteki bakiyeye göre
+  sınıra takılan işlem: 10 bin USDT altında %6.8 (derin çöküşte %0.5), 10-30 bin %15 (%14), 30-100 bin %46 (%26.5), 100
+  bin üstü %76 (%24). Bakiye ~10 bin USDT'nin altındayken derin %25 neredeyse hiçbir şeyi değiştirmez.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
