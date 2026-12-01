@@ -3878,6 +3878,51 @@ her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%9.104, %60'ı aş
 - **Kod değişikliği ve yeni öneri yok.** Mevcut isteğe bağlı seçenek aynı: derin çöküş sınırı
   (`FUTURES_DEPTH_CAP_DEEP_PCT=25`, rapor 43'te ek ≥8 ile: canlı dolumda 10/10 +%441, kayma 2 katında 4/10).
 
+#### Rapor 45 araştırması: coin sicili (geleceğe bakma tuzağı) ve elenen yeni fikirler (Aralık 2026)
+Taban: H19 (rapor 44 + derin çöküş sınırı %25, ×2; sunucudaki rapor_5 bu ayarla: 10x, derinlik sınırı %20, ek ≥8),
+**4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şimdiki: 12 ay ortanca +%9.450, %60'ı aşan düşüş 3, alt
+çeyrek +%4.632; canlıda ölçülen giriş dolumunda +%7.853 / 3.5 / +%3.997. Sunucudaki rapor (tek çekiliş): 71 hesap
+ortancası +%10.586, %60+ 2, kill-switch 0.
+
+**Raporun ▲ satırları** yalnız "· 5 dk taramayla" satırları: çöküş eşiği %8 **ve** %12, ek pencere 1 sa %5 **ve** %7.
+Eşiği hem düşürmek hem yükseltmek ▲ görünüyor; çünkü kıyas satırı ("5 dk'da bir tarama", A +%108.627) tek çekilişte düşük
+kalmış. Dört satırın hepsi de şimdiki ayarın (her dakika tarama, A +%282.955) çok altında. Her dakika taramada eşik
+değişikliği rapor 32'de sınandı (4 sa %9 bile 1/10, −%210); yeniden sınanmadı.
+
+**Elenen yeni fikirler:**
+
+| Fikir | Sonuç | Karar |
+|---|---|---|
+| Büyük dalgada (≥8 / 12 / 20 coin düşerken) BTC ya da ETH long'u: derinliğe göre boyun boşta bıraktığı teminatı derin defterli coinde kullanmak (ön eleme, 60 çıkış ayarı) | En iyi çıkış ayarında bile işlem başı −%0.09 … +%0.22 (51-430 dalga); +%0.2'ler yalnız 51 dalgalık ≥20 coin grubunda ve iki dönemde tutarsız | Elendi |
+| Teminat boştayken (≥%50 / ≥%30) ya da bakiye ≥30 bin iken ek pozisyon kapısı 3-7 coine iner | 7-8/10 +%57 … +%62, alt çeyrek 0-2/10 | Etkisiz |
+| Son 30 günde çökmemiş coinde ek pozisyon ×1.5 (ön elemede +%0.79-0.86, diğer ekler +%0.49) | 7/10 +%114, alt çeyrek 3/10 | Zayıf |
+| Başabaştan sonra yeniden giriş yalnız ≥3 / ≥4 pozisyon açıkken (ön elemede 2-3 pozisyonlu dalgada yeniden giriş −%0.2 … −%0.4, 6-8 pozisyonda +%0.9 … +%1.7) | 7/10 +%165, alt çeyrek 2/10 · 5/10 +%97 | Etkisiz |
+
+**Coin sicili: geleceğe bakma tuzağı.** Fikir: her coinin daha önce kapanan işlemlerinin işlem başı neti (az işlemde genel
+ortalamaya doğru büzülmüş); kötü dönen coinde ek pozisyonu küçültmek, iyi dönende büyütmek. İlk ön elemede ek
+pozisyonlarda çok düzenli görünüyordu ve 71 hesapta zayıf ×0.5 + iyi ×1.25 8/10 +%342, %60+ 3 → 1 verdi; kural bot,
+backtest ve Telegram için baştan sona yazıldı. Testler bir hatayı yakaladı: sicil "çıkış ≤ sinyal anı" ile
+hesaplanıyordu. Çıkış zamanı çıkış mumunun açılışı olduğu için giriş dakikasında kapanan işlem (referans işlemlerin %31'i:
+1.576 başabaş, 354 zarar kes, 287 Kâr Al) kendi sonucunu kendi siciline taşıyordu. "Çıkış < sinyal anı" ile (aynı referans,
+3. çekiliş, ek pozisyonlar, sabit tutar):
+
+| Sicil dilimi | Hatalı tanım | Düzeltilmiş tanım |
+|---|---|---|
+| < +%0.2 (zayıf) | +%0.33 | +%0.56 |
+| +%0.2 … 0.45 | +%0.51 | +%0.54 |
+| +%0.45 … 0.7 | +%0.83 | +%0.73 |
+| ≥ +%0.7 (en iyi) | +%0.77 | +%0.47 |
+
+- Düzeltilmiş tanımla 71 hesapta (eşleştirmeli): zayıf %50 + iyi %125 7/10 +%288 (canlı dolum 7/10, emir defteri
+  kayması ×1.5 5/10, ×2 8/10), zayıf %50 + iyi %150 9/10 +%516, komşular 7-9/10 +%166 … +%434 (alt çeyrek 2-6/10);
+  başka çekilişin işlemlerinden hesaplanan sicille 7/10 +%107 / +%202.
+- Bu küçük farkın arkasında işlem başı bir avantaj yok (yukarıdaki dilimler düzensiz) ve büyütme tarafı en kötü
+  senaryoda riski artırıyor: kötümser stop dolumunda (0. çekiliş, 71 hesap) kill-switch 7 → 10 (%125) / 16 (%150), alt
+  çeyrek +%233 → +%92 / −%5.
+- **Kural eklenmedi** (yazılan kod geri alındı). Ders: işlem sonucundan üretilen her ölçü yalnız sinyalden önce kapanmış
+  işlemlerle (çıkış < sinyal anı) hesaplanmalı; giriş dakikasında kapanan işlem çok.
+- **Kod değişikliği ve yeni öneri yok.** Şimdiki ayarlar (H19) aynen kalıyor.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
