@@ -3923,6 +3923,24 @@ hesaplanıyordu. Çıkış zamanı çıkış mumunun açılışı olduğu için 
   işlemlerle (çıkış < sinyal anı) hesaplanmalı; giriş dakikasında kapanan işlem çok.
 - **Kod değişikliği ve yeni öneri yok.** Şimdiki ayarlar (H19) aynen kalıyor.
 
+**Önerilen iki yürütme değişikliği (sınandı, eklenmedi).** Rakamlar sunucunun rapor_5'inden (canlı tarama kaydı) ve
+saniyelik işlem verisi olan 300 coin-gündeki 1.365 girişten (H19, sabit tutar):
+- **WebSocket fiyat akışı (@kline_1m / @bookTicker):** Anlık tarama fiyatları kapanıştan 0.43 sn sonra alıyor, sinyaller
+  0.44 sn'de hazır, dolum ortanca 0.6 sn. "Anlık fiyat kullanılamadı" denen 652 tarama atlanmadı, olağan hızlı yoldan
+  1-2 sn geç tarandı. Bunların 424'ünün nedeni botun döngüsünün geç kalması ("tarama geç başladı"), 215'inin eksik geçmiş
+  mumlar. 26.113 taramada 72 tarama hatası var. Sinyal yalnız 9 / 23.825 taramada çıkıyor, bu yüzden bu ikisinin sinyale
+  beklenen etkisi ~0. API ağırlığı sınırın çok altında. WebSocket ~0.2 sn kazandırır, ama kapanıştan 0.4 / 0.6 / 1.0 sn
+  sonra fiyat ortanca tam kapanışta (+%0.000; ortalama −%0.02 … +%0.01): fiyat kazancı yok. Bedeli canlı botta yeni
+  bağlantı / yeniden bağlanma / kaçan mesaj riski. Mevcut anlık tarama doğrulanmış (23.825 / 23.825 taramada aynı
+  sinyaller, fiyat farkı ortalama %0.005). Eklenmedi.
+- **IOC limit giriş (en iyi satış + %0.05 tavan):** Tavanı aşan giriş dolmaz ya da küçük dolar. Kapanışın %0.05 / 0.10 /
+  0.15 / 0.25 üstü tavanla girişlerin %29 / 19 / 13 / 7'si dolmazdı. Bunlar en güçlü anlık dönüşler: işlem başı +%0.64
+  (diğerleri +%0.20), Kâr Al payı %21 (diğerleri %14). Bu işlemler pahalı dolum düşülse de kârlı; dolmasalar örneklemdeki
+  toplam kâr %35 / 26 / 14 / 10 düşerdi (iki dönemde de). Yalnız çok geniş tavan (≥ +%0.3-0.5; girişlerin %3-6'sı) aşırı
+  pahalı dolumu önleyip örneklemde kârı artırıyor gibi. Ama bu birkaç düzine girişe (çoğu 2020-21) ve kaba bir dolum
+  modeline dayanıyor. Canlıdaki +%0.067 (11 giriş; varsayım +%0.04) da çoğunlukla fark / kayma, kapanıştan sonraki sıçrama
+  değil. Eklenmedi.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
