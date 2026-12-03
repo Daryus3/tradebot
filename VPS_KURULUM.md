@@ -70,7 +70,7 @@ düğmesine basın (adı sağlayıcıya göre değişir: *Create Server*, *Creat
 
 | Seçenek | Ne seçmeli |
 |---|---|
-| Konum (*Location / Region*) | Varsa **Tokyo (Japonya)**: Binance'in sunucuları Tokyo'da, oradan gecikme birkaç ms (Telegram'da 📶 Gecikme). Avrupa'dan (ör. Frankfurt) ~240 ms; o da çalışır, fark yalnız girişte ve küçüktür (emir mum kapanışından ~0,25 sn geç ulaşır). Yeni konumda önce 7. adımdaki testle Binance bağlantısını deneyin. ⚠️ **ABD'deki bir konumu seçmeyin** — Binance ABD'den gelen bağlantıları engeller |
+| Konum (*Location / Region*) | Varsa **Tokyo (Japonya)**: Binance'in sunucuları Tokyo'da, oradan gecikme birkaç ms (Telegram'da 📶 Gecikme). Avrupa'dan (ör. Frankfurt) ~240 ms; o da çalışır, fark yalnız girişte ve küçüktür (emir mum kapanışından ~0,25 sn geç ulaşır). Yeni konumda önce 7. adımdaki testle Binance bağlantısını deneyin. ⚠️ **ABD'yi ve Binance'in kısıtladığı ülkeleri (ör. Malezya) seçmeyin** — Binance oradan gelen bağlantıları engeller ya da engelleyebilir; Tokyo yoksa Avrupa'da kalın |
 | İşletim sistemi (*Image / OS*) | **Ubuntu 24.04 LTS** (yoksa 22.04 LTS) |
 | Boyut (*Plan / Type / Size*) | Bot tek başına en küçük pakette de çalışır (~350 MB RAM, işlemci yükü çok düşük). Telegram'dan **tüm dönem vadeli backtesti** de çalıştıracaksanız **en az 4 GB RAM** ve ~20 GB disk seçin: tam rapor ~1,6 GB RAM kullanır, tek çekirdekte ~35 dk sürer (bot çalışırken de olur; backtest düşük öncelikle çalışır), veri önbelleği ~4 GB. 4.5'teki takas alanını da ekleyin |
 | Giriş yöntemi (*Authentication*) | **Password** (şifre) — kendiniz belirliyorsanız güçlü bir şifre yazıp bir yere not edin. Sağlayıcı şifreyi e-postayla gönderiyorsa o e-postayı saklayın |
