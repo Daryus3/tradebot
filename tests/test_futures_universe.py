@@ -1,5 +1,6 @@
 """Vadeli: en hacimli N coin evreni (FUTURES_UNIVERSE), izleyen stop (canlı + backtest) ve ilgili Telegram ayarları."""
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -354,6 +355,29 @@ def test_lean_universe_backtest_pipeline(fcfg, tmp_path):
     res = fb.simulate(fb.params_from_cfg(cfg), data, signals, windows)
     assert res.trades and res.trades[0].reason == "TP" and archive.day_calls
     assert archive.day_calls[0][1] == "1m"
+
+
+def test_lazy_windows_cache_is_bounded(tmp_path, monkeypatch):
+    """Çıkış penceresi önbelleği sınırlı (WINDOW_CACHE / DAY_CACHE; tam raporda sınırsızken bellek 10 GB'ı aşıyordu): en
+    uzun süredir kullanılmayan atılır, istenince aynı pencere yeniden kurulur."""
+    day = 86_400_000
+    start = (BASE_MS // day + 1) * day
+    archive = FakeArchive({"t": np.zeros(1), "c": np.array([100.0])}, start, tmp_path)
+    data = SimpleNamespace(archive=archive, exit_interval="1m", monthly_windows=False)
+    w = fb.LazyWindows(data, 30, limit=2)
+    keys = [("SOLUSDT", start + i * 3_600_000) for i in range(3)]
+    first = w.get(keys[0])
+    assert first[1][0] == keys[0][1] and len(first[1]) == 30
+    w.get(keys[1])
+    assert w.get(keys[0]) is first and len(archive.day_calls) == 1       # Önbellekten, gün dosyası bir kez okundu
+    w.get(keys[2])                                                       # Sınır 2: en uzun süredir kullanılmayan atılır
+    assert list(w) == [keys[0], keys[2]]
+    again = w.get(keys[1])
+    assert again[1][0] == keys[1][1] and list(w) == [keys[2], keys[1]]
+    monkeypatch.setattr(fb, "DAY_CACHE", 1)
+    days = fb.LazyWindows(data, 30)
+    days.get(("SOLUSDT", start)), days.get(("SOLUSDT", start + day)), days.get(("SOLUSDT", start + 3_600_000))
+    assert len(days.days) == 1 and len(archive.day_calls) == 4           # Gün önbelleği de sınırlı: yeniden okundu
 
 
 # ------------------------------------------------------------------ liste ∪ köklü N, önerilen ayarlar, profil

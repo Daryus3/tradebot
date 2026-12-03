@@ -72,7 +72,7 @@ düğmesine basın (adı sağlayıcıya göre değişir: *Create Server*, *Creat
 |---|---|
 | Konum (*Location / Region*) | **Frankfurt (Almanya)**. ⚠️ **ABD'deki bir konumu seçmeyin** — Binance ABD'den gelen bağlantıları engeller |
 | İşletim sistemi (*Image / OS*) | **Ubuntu 24.04 LTS** (yoksa 22.04 LTS) |
-| Boyut (*Plan / Type / Size*) | **En küçük / en ucuz** paket (1 işlemci, 1-2 GB RAM botun ihtiyacından fazlası) |
+| Boyut (*Plan / Type / Size*) | Bot tek başına en küçük pakette de çalışır (~350 MB RAM, işlemci yükü çok düşük). Telegram'dan **tüm dönem vadeli backtesti** de çalıştıracaksanız **en az 4 GB RAM** ve ~20 GB disk seçin: tam rapor ~1,6 GB RAM kullanır, tek çekirdekte ~35 dk sürer (bot çalışırken de olur; backtest düşük öncelikle çalışır), veri önbelleği ~4 GB. 4.5'teki takas alanını da ekleyin |
 | Giriş yöntemi (*Authentication*) | **Password** (şifre) — kendiniz belirliyorsanız güçlü bir şifre yazıp bir yere not edin. Sağlayıcı şifreyi e-postayla gönderiyorsa o e-postayı saklayın |
 | Diğer her şey (yedek, ek disk, IPv6...) | Olduğu gibi bırakın |
 
@@ -157,6 +157,37 @@ python3 --version
 ```
 
 `Python 3.12...` (veya `3.10...`) yazmalı.
+
+**4.5 Takas alanı (swap) ekleyin** (RAM dolarsa bot kapanmasın diye diskte 2 GB yedek bellek). Önce bakın:
+
+```
+free -h
+```
+
+`Swap:` satırında `0B` yazıyorsa aşağıdakileri sırayla yapıştırın (zaten 1 GB veya fazlası varsa bu adımı geçin):
+
+```
+sudo fallocate -l 2G /swapfile
+```
+
+```
+sudo chmod 600 /swapfile
+```
+
+```
+sudo mkswap /swapfile
+```
+
+```
+sudo swapon /swapfile
+```
+
+```
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+**✅ Kontrol:** `free -h` yazınca `Swap:` satırında `2.0Gi` görünür (son komut bunu yeniden başlatmalarda da açık
+tutar).
 
 ---
 

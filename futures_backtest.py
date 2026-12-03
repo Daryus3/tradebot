@@ -33,6 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
@@ -519,14 +520,22 @@ def load_windows(data: FutData, signals: Sequence[FutSignal], minutes: int = MAX
 
 
 MONTH_CACHE = 64        # Dakikalık taramada bellekte tutulan (parite, ay) 1 dk mum sayısı (≈ 2 MB / ay)
+# Bellekte tutulan çıkış penceresi sayısı (240 dk'lık 1 dk pencere ≈ 10 KB → ~400 MB). Sınırsızken her pencere rapor
+# bitene kadar kalıyordu: başabaştan sonra yeniden giriş her başabaş çıkışında yeni bir pencere ister ve her "tek kural"
+# satırı başka anlarda çıkış üretir. En uzun süredir kullanılmayan pencere atılır; gerekirse aylık mumlardan yeniden
+# kurulur (sonuç aynı).
+WINDOW_CACHE = 40_000
+DAY_CACHE = 2_000       # Günlük dosyadan kurulan pencerelerde bellekteki (parite, gün) 1 dk mum (≈ 60 KB / gün)
 
 
 class LazyWindows(dict):
     """(parite, giriş ms) → çıkış penceresi; günlük 1 dk (uzun pencerede 5 dk) dosyalardan gerektiğinde okunur.
-    Simülasyon yalnızca gerçekten açılan işlemlerin penceresini ister: binlerce sinyalin hepsi belleğe alınmaz."""
+    Simülasyon yalnızca gerçekten açılan işlemlerin penceresini ister: binlerce sinyalin hepsi belleğe alınmaz. En çok
+    `limit` pencere tutulur (en uzun süredir kullanılmayan atılır, bkz. WINDOW_CACHE)."""
 
-    def __init__(self, data: FutData, minutes: int):
+    def __init__(self, data: FutData, minutes: int, limit: int = WINDOW_CACHE):
         super().__init__()
+        self.limit = max(1, int(limit))
         self.data = data
         self.span = minutes * MIN_MS
         self.interval = "1m" if data.exit_interval == "1m" and minutes <= LONG_WINDOW_MIN else "5m"
@@ -550,14 +559,20 @@ class LazyWindows(dict):
 
     def _day(self, symbol: str, day_ms: int) -> tuple:
         key = (symbol, day_ms)
-        if key not in self.days:
+        hit = self.days.pop(key, None)
+        if hit is None:
             arr = self.data.archive.day(symbol, self.interval, datetime.fromtimestamp(day_ms / 1000, tz=timezone.utc))
-            self.days[key] = tuple(arr[k] for k in ("t", "o", "h", "l", "c"))
-        return self.days[key]
+            hit = tuple(arr[k] for k in ("t", "o", "h", "l", "c"))
+            while len(self.days) >= DAY_CACHE:
+                self.days.pop(next(iter(self.days)))
+        self.days[key] = hit                                 # En son kullanılan sona (LRU)
+        return hit
 
     def get(self, key, default=None):
         if dict.__contains__(self, key):
-            return dict.__getitem__(self, key)
+            win = dict.pop(self, key)                        # En son kullanılan sona (LRU)
+            dict.__setitem__(self, key, win)
+            return win
         symbol, close_ms = key
         if self.interval == "1m" and getattr(self.data, "monthly_windows", False):
             a = datetime.fromtimestamp(close_ms / 1000, tz=timezone.utc)
@@ -573,6 +588,8 @@ class LazyWindows(dict):
         i, j = np.searchsorted(t, close_ms), np.searchsorted(t, close_ms + self.span)
         win = (self.bar, t[i:j].copy(), cols[1][i:j].copy(), cols[2][i:j].copy(), cols[3][i:j].copy(),
                cols[4][i:j].copy()) if j > i and int(t[i]) == close_ms else None
+        while dict.__len__(self) >= self.limit:
+            dict.__delitem__(self, next(iter(self)))         # En uzun süredir kullanılmayan pencere
         dict.__setitem__(self, key, win)
         return win if win is not None else default
 
@@ -2073,6 +2090,44 @@ class Evaluation:
             out.setdefault(_year(tr.entry_ms), []).append(tr)
         return sorted(out.items())
 
+    @property
+    def n_trades(self) -> int:
+        return len(self.trades)
+
+    @property
+    def n_years(self) -> int:
+        return len(self.years)
+
+    @property
+    def chained_dd(self) -> float:
+        return max_drawdown(self.chained.curve)[0]
+
+    @property
+    def worst_year(self) -> Tuple[float, Optional[int]]:
+        """B'de en büyük yıl içi düşüş (%) ve yılı."""
+        return max(((max_drawdown(r.curve)[0], y) for y, r in self.years), default=(0.0, None))
+
+
+class EvalSummary:
+    """Evaluation'ın tablo satırlarına yeten özeti (Kâr Al / Zarar Kes ızgarası, "tek kural" ve kaldıraç tabloları). Tam
+    rapor yüzlerce ayar hesaplar; her birinin işlem listeleri ve bakiye eğrileri rapor bitene kadar tutulunca bellek
+    10 GB'ı aşıyordu (her satır ~30 MB). _eval_line, _lev_line ve _mark aynı alanları okur."""
+    __slots__ = ("chained", "profitable_years", "n_years", "n_trades", "win_rate", "avg_move", "chained_dd",
+                 "worst_year")
+
+    def __init__(self, ev: Evaluation):
+        ch = ev.chained
+        self.chained = SimpleNamespace(final_equity=ch.final_equity, net_pct=ch.net_pct, ruined_ms=ch.ruined_ms,
+                                       kill_ms=ch.kill_ms)
+        self.profitable_years, self.n_years = ev.profitable_years, ev.n_years
+        self.n_trades, self.win_rate, self.avg_move = ev.n_trades, ev.win_rate, ev.avg_move
+        self.chained_dd, self.worst_year = ev.chained_dd, ev.worst_year
+
+
+def slim(ev):
+    """Tablo satırı için özet (bkz. EvalSummary); Evaluation değilse (ör. testte) olduğu gibi döner."""
+    return EvalSummary(ev) if isinstance(ev, Evaluation) else ev
+
 
 def evaluate(p: SimParams, data: FutData, signals: Sequence[FutSignal], windows) -> Evaluation:
     chained = simulate(p, data, signals, windows)
@@ -2171,7 +2226,7 @@ def leverage_table(cfg, data: FutData, signals, windows,
         note = (f"⛔ canlı bot açmaz: zarar kes likidasyona (%{room:.1f}) {LIVE_SL_MARGIN:g} puandan yakın"
                 if cfg.stop_loss_pct >= room - LIVE_SL_MARGIN else "")
         p = params_from_cfg(cfg, leverage=lev)
-        rows.append(LevRow(lev, evaluate(p, data, signals, windows), note,
+        rows.append(LevRow(lev, slim(evaluate(p, data, signals, windows)), note,
                            rolling_summary(p, data, signals, windows) if data is not None else None))
         bar.step()
     return rows + brake_lev_rows(cfg, data, signals, windows, rooms) + guard_lev_rows(cfg, data, signals, windows)
@@ -2193,8 +2248,8 @@ def brake_lev_rows(cfg, data: FutData, signals, windows, rooms: Dict[int, float]
         over = {"day_brake_pct": 0.0} if on else {"day_brake_pct": 10.0, "day_brake_size_pct": 50.0}
         p = params_from_cfg(cfg, leverage=lev, **over)
         label = f"{lev}x, fren yok" if on else f"{lev}x + 24 sa fren"
-        out.append(LevRow(lev, evaluate(p, data, signals, windows), "", rolling_summary(p, data, signals, windows)
-                          if data is not None else None, label))
+        roll = rolling_summary(p, data, signals, windows) if data is not None else None
+        out.append(LevRow(lev, slim(evaluate(p, data, signals, windows)), "", roll, label))
     return out
 
 
@@ -2207,7 +2262,7 @@ def guard_lev_rows(cfg, data: FutData, signals, windows) -> List[LevRow]:
     on = base.guard_pct > 0
     p = params_from_cfg(cfg, **({"guard_pct": 0.0} if on else {"guard_pct": 30.0, "guard_size_pct": 60.0}))
     label = f"{base.leverage}x, koruma yok" if on else f"{base.leverage}x + koruma"
-    return [LevRow(base.leverage, evaluate(p, data, signals, windows), "",
+    return [LevRow(base.leverage, slim(evaluate(p, data, signals, windows)), "",
                    rolling_summary(p, data, signals, windows) if data is not None else None, label)]
 
 
@@ -2222,7 +2277,7 @@ def exit_grid(cfg, data: FutData, signals, windows) -> List[Tuple[float, float, 
         sls = [x for x in (base.sl_pct - 0.5, base.sl_pct, base.sl_pct + 0.5) if 0.5 <= x < room - LIVE_SL_MARGIN]
     else:
         tps, sls = TP_GRID, SL_GRID
-    return [(tp, sl, evaluate(params_from_cfg(cfg, tp_pct=tp, sl_pct=sl), data, signals, windows))
+    return [(tp, sl, slim(evaluate(params_from_cfg(cfg, tp_pct=tp, sl_pct=sl), data, signals, windows)))
             for tp in tps for sl in sls]
 
 
@@ -2997,7 +3052,7 @@ def variant_rows(cfg, data: FutData, signals, windows,
     """Tek bir kuralı değiştirmenin etkisi (diğer her şey aynı). Çöküş taktiğinde satırlar gruplanır: değeri None olan
     satır grup başlığıdır (rapor "▸ başlık" yazar). `progress` verilirse 10 ayarda bir "⏳ ..." satırı."""
     def ev(sigs=signals, **over):
-        return evaluate(params_from_cfg(cfg, **over), data, sigs, windows)
+        return slim(evaluate(params_from_cfg(cfg, **over), data, sigs, windows))
     if cfg.futures_tactic == "crash":
         # Dakikalık taramada yeni sinyal gerektiren satırlar 5 dk taramayla hesaplanır (her biri için tüm 1 dk geçmişi
         # yeniden taramak raporu çok uzatırdı); etiketleri bunu söyler, "5 dk'da bir tarama" satırıyla karşılaştırılır
@@ -3015,7 +3070,7 @@ def variant_rows(cfg, data: FutData, signals, windows,
             attach_regime(c2, data, sigs)
             attach_support(c2, data, sigs)
             attach_fall7(c2, data, sigs)
-            return evaluate(params_from_cfg(c2), data, sigs, windows)
+            return slim(evaluate(params_from_cfg(c2), data, sigs, windows))
         def stub(*_a, **_k):
             return 0
         depth = data.depth is not None
@@ -3883,8 +3938,8 @@ def _eval_line(ev: Evaluation) -> str:
     """Tablo satırının sonuç kısmı (EVAL_HEAD ile hizalı): A'nın sonucu, B'de kârlı yıl, C'nin işlem başı gücü."""
     ch = ev.chained
     ruined = f"eridi {_date(ch.ruined_ms)}" if ch.ruined_ms else _pct(ch.net_pct)
-    years = f"{ev.profitable_years}/{len(ev.years)}"
-    return (f"{ruined:>16s} │ {years:^12s} │ {len(ev.trades):5d} işlem, kazanma %{ev.win_rate:4.1f}, işlem başı "
+    years = f"{ev.profitable_years}/{ev.n_years}"
+    return (f"{ruined:>16s} │ {years:^12s} │ {ev.n_trades:5d} işlem, kazanma %{ev.win_rate:4.1f}, işlem başı "
             f"{ev.avg_move:+.3f}%")
 
 
@@ -3901,10 +3956,10 @@ def _lev_line(ev: Evaluation, roll: Optional[dict] = None) -> str:
     a = f"eridi {_date(ch.ruined_ms)}" if ch.ruined_ms else _pct(ch.net_pct)
     if ch.kill_ms and not ch.ruined_ms:
         a += f" (durur {_date(ch.kill_ms)})"
-    worst = max(((max_drawdown(r.curve)[0], y) for y, r in ev.years), default=(0.0, None))
+    worst = ev.worst_year
     med, deep, kills = ((_pct(roll["median"]), f"{roll['dd60']} / {roll['n']}", str(roll["kills"])) if roll
                         else ("—", "—", "—"))
-    return (f"{med:>14s}{deep:>12s}{kills:>13s}  │  {a:<20s}{'%' + format(max_drawdown(ch.curve)[0], '.1f'):>8s}  "
+    return (f"{med:>14s}{deep:>12s}{kills:>13s}  │  {a:<20s}{'%' + format(ev.chained_dd, '.1f'):>8s}  "
             f"%{worst[0]:.1f}" + (f" ({worst[1]})" if worst[1] else ""))
 
 

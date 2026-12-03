@@ -138,7 +138,7 @@ def test_report_rows_and_lines_for_minute_scan(fcfg):
         windows[(s.symbol, s.close_ms)] = (MIN, win["t"], win["o"], win["h"], win["l"], win["c"])
     rows = dict(fb.variant_rows(on, data, sigs, windows))
     base = rows["5 dk'da bir tarama (dakikalık tarama kapalı)"]
-    assert len(base.fixed.trades) == 0                                   # 5 dk taramada bu işlem yoktu
+    assert base.n_trades == 0                                           # 5 dk taramada bu işlem yoktu
     assert any(name.startswith("Çöküş eşiği") and name.endswith("· 5 dk taramayla") for name in rows)
     ev = fb.evaluate(fb.params_from_cfg(on), data, sigs, windows)
     text = fb.format_report(on, data, ev, funnel)
