@@ -149,12 +149,13 @@ FALL7_BTC_FIRST_CHOICES = (0, 1.25, 1.35, 1.5)   # BTC haftasında ilk pozisyon 
 # Sermaye koruması (rapor 26 araştırması, 26 Kasım; varsayılan kapalı): bota verilen sermayeye göre toplam zarar eşiği ve boy
 GUARD_CHOICES = (0, 20, 25, 30, 40)   # 25: rapor 48 önerisi (13x + koruma %50 boy ile)
 GUARD_SIZE_CHOICES = (50, 60, 70)
-CUSHION_CHOICES = (0, 1.5, 2, 3)          # Kâr yastığı: bota verilen sermayenin kaç katında (0 = kapalı)
-CUSHION_SIZE_CHOICES = (112.5, 125)
-CUSHION_HINT = ("Kâr yastığı (rapor 26 araştırması; aynı ölçü, sermaye koruması ve destek bölgesiyle birlikte): sermaye "
-                "bota verilenin 2 katına çıkınca pozisyonlar %112.5 boy (8x'te ≈ 9x, yalnız kârdaki hesapta). 12 ay "
-                "ortancası +%1.938 → +%2.195, %60'ı aşan düşüş 4 → 9, kill-switch 10 çekilişin hepsinde 0; canlıda "
-                "ölçülen pahalı dolumda +%1.281 → +%1.515.")
+CUSHION_CHOICES = (0, 1.5, 2, 2.5, 3)     # Kâr yastığı: bota verilen sermayenin kaç katında (0 = kapalı)
+CUSHION_SIZE_CHOICES = (112.5, 125, 140)  # 2.5 kat / %140: rapor 49 önerisi (13x ile)
+CUSHION_HINT = ("Kâr yastığı: sermaye bota verilenin X katına çıkınca pozisyonlar %Y boy (yalnız kârdaki hesapta; "
+                "kill-switch çizgisi o noktada uzak). Rapor 49 (4.000 USDT, 13x, 10 çekiliş, 71 hesap): 2.5 kat / %140, "
+                "2 kat / %125'e göre 12 ay ortancasında 8/10 çekilişte, canlıda ölçülen dolumda 9/10 çekilişte daha iyi "
+                "(+%4-5); %60'ı aşan düşüş 18.5 → 19.5; kill-switch 10 çekilişin hiçbirinde yok (canlı dolum ve kayma "
+                "streslerinde de).")
 GUARD_HINT = ("Sermaye koruması (rapor 26 araştırması; 4.000 USDT, 8x + 24 saat freni + ayı %75, her ayın 1'inde "
               "başlayan 71 hesap): toplam zarar bota verilen sermayenin %30'una gelince pozisyonlar %60 boy. 12 ay "
               "ortancası aynı (+%1.921 → +%1.935), kill-switch 10 çekilişin hepsinde 0 (kapalıyken en kötü "

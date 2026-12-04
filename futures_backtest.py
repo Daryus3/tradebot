@@ -2836,8 +2836,8 @@ def support_variant_rows(base: SimParams, ev, has_support: bool) -> List[Tuple[s
     return rows
 
 
-CUSHION_X_TRIES = (1.5, 2.0, 3.0)        # Kâr yastığı katı (rapor 26 araştırması, 26 Kasım)
-CUSHION_SIZE_TRIES = (112.5, 125.0)     # Yastıktaki boy (%)
+CUSHION_X_TRIES = (1.5, 2.0, 2.5, 3.0)   # Kâr yastığı katı (rapor 26 araştırması, 26 Kasım; 2.5: rapor 49)
+CUSHION_SIZE_TRIES = (112.5, 125.0, 140.0)   # Yastıktaki boy (%; 140: rapor 49)
 
 
 def cushion_variant_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:

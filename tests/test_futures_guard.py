@@ -222,6 +222,10 @@ def test_cushion_settings_rule_and_engines(fcfg, monkeypatch, tmp_path):
     got = dict(fb.cushion_variant_rows(on, lambda **kw: kw))
     assert got["Kâr yastığı kapalı"] == {"cushion_x": 0.0} and "Kâr yastığı 3 katında (şimdi 2)" in got
     assert "Kâr yastığı boyu %125 (şimdi %112.5)" in got
+    h22 = fb.params_from_cfg(replace(fcfg, futures_max_positions=4, futures_cushion_x=2.0, futures_cushion_size_pct=125.0))
+    got = dict(fb.cushion_variant_rows(h22, lambda **kw: kw))                       # Rapor 49 önerisinin satırları
+    assert got["Kâr yastığı 2.5 katında (şimdi 2)"] == {"cushion_x": 2.5}
+    assert got["Kâr yastığı boyu %140 (şimdi %125)"] == {"cushion_size_pct": 140.0}
     assert fb.cushion_variant_rows(fb.params_from_cfg(fcfg), lambda **kw: kw) == []        # Tek pozisyon
 
 
@@ -245,6 +249,9 @@ def test_cushion_live_margin_message_and_page(fcfg, tmp_path, fut):
     assert "kv:risk:FUTURES_CUSHION_X:2" in buttons(keyboard)
     press(tbot, "kv:risk:FUTURES_CUSHION_X:2")
     assert tbot.cfg.futures_cushion_x == 2.0 and "FUTURES_CUSHION_X=2" in env_text(tbot)
+    press(tbot, "risk")
+    data = buttons(notes.menus[-1][1])
+    assert "kv:risk:FUTURES_CUSHION_X:2.5" in data and "kv:risk:FUTURES_CUSHION_SIZE_PCT:140" in data   # Rapor 49
     tbot.state.realized_pnl = tbot.state.start_capital * 1.5
     press(tbot, "risk")
     assert "şu an 2.50 katı → sıradaki pozisyon <b>%112.5 boy</b>" in notes.menus[-1][0]
