@@ -122,7 +122,7 @@ DD_SCALE_HINT = ("Düşüşte küçültme (rapor 24 araştırması; 2020-2026, 1
                  "ortanca getiri +%7.638. Kaldıraç ve çıkışlar değişmez; zarar kes fitilin ortasından dolarsa yine "
                  "eriyor, kill-switch yine sık devreye girebilir.")
 # 24 saat freni (rapor 22 araştırması, 23 Kasım; varsayılan kapalı): son 24 saatin sermaye zirvesinden düşüş eşiği ve boy
-DAY_BRAKE_CHOICES = (0, 10, 15)
+DAY_BRAKE_CHOICES = (0, 7, 10, 15)   # 7: rapor 46 önerisi (12x + düşüşte küçültme 40 / 50 ile)
 DAY_BRAKE_SIZE_CHOICES = (50, 60, 70, 80)
 # Ayı piyasası küçültmesi (rapor 25 araştırması, 25 Kasım; varsayılan kapalı): BTC N günlük ortalamasının altındayken boy
 BEAR_SIZE_CHOICES = (100, 85, 75, 65)
