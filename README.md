@@ -4138,6 +4138,48 @@ kill-switch yok. Aynı ayar 12x'te bu hesapta 1.683'te kalıyor:
 kill-switch var, 12x'te hiç yok. Kötümser stop dolumunda alt çeyrek −%60 → −%13, kill-switch 24 → 12; 3 kat kaymada %60+
 16 → 9. **Kill-switch'ten kaçınmak isteyene öneri: aynı ayar 12x** (kâr H20 kadar, büyük düşüş ve kill-switch belirgin az).
 
+#### Rapor 48 araştırması: kill-switch'siz kâr (Aralık 2026)
+Taban: H21 (rapor 47 K + muafiyet sınırı %25, 12x; sunucudaki rapor_9 bu ayarla: 72 hesap ortancası +%11.388, %60+ 13,
+kill-switch 0), **4.000 USDT**, düzeltilmiş motor, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şart: kill-switch
+(toplam zarar sermayenin %60'ı) 10 çekilişin hiçbirinde, canlıda ölçülen dolum ve emir defteri kayması ×1.5 / ×2
+streslerinde de tetiklenmemeli. Kill-switch'i tetikleyen hesaplar çöküşten önce zaten yarıya inmiş yeni hesaplar
+(ör. 2023-03 başlangıçlı hesap, 10 Haziran 2023).
+
+**Derin koruma kademesi (yeni fikir, elendi).** Bakiye başlangıcın %40-50 altına inince yeni pozisyonlar ×0.3-0.5:
+13x'te kill-switch 1-3 çekilişte (yalnız 13x: 1). Küçük boyla hesap toparlanamıyor, kill-switch çizgisinin yanında daha
+uzun kalıyor. İşe yarayan, mevcut sermaye korumasını erkene çekmek:
+
+| Aday | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Kill-switch olan çekiliş |
+|---|---|---|---|---|---|
+| H21 (12x) | +%9.083 | 7 | +%3.486 | – | 0 |
+| 13x | +%9.492 | 10 | +%3.761 | 7/10 (+376) | 1 |
+| 13x + koruma 25 / 50 | +%9.371 | 10 | +%3.247 | 7/10 (+320) | 0 |
+| 13x + koruma 20 / 50 · 25 / 40 | +%9.288 · +%9.283 | 12 · 12.5 | | 7 · 7/10 | 0 · 0 |
+| 13x + koruma 25 / 50 + kâr yastığı 1.5 kat | +%9.572 | 12.5 | +%3.488 | 8/10 (+442) | 0 |
+| 13x + koruma 25 / 50 + kâr yastığı 2 kat / %125 | **+%9.887** | 18.5 | +%3.650 | **9/10 (+648)** | 0 |
+| 14x + koruma 20 / 50 | +%10.061 | 17.5 | +%3.754 | 9/10 (+1.011) | 0 |
+| 14x + koruma 25 / 50 · 20 / 40 · 15x + 20 / 40 | +%9.976 · +%9.963 · +%9.976 | 17.5 · 18 · 24.5 | | 9 · 9 · 10/10 | 2 · 2 · 2 |
+| 13x + derin koruma %45 → ×0.4 · %40 → ×0.5 | +%9.492 · +%9.382 | 10.5 · 11 | | 7 · 7/10 | 2 · 3 |
+
+**Stres** (eşli: aynı stresteki H21'e göre; kill-switch: 10 çekilişte):
+
+| Stres | 13x + koruma 25 / 50 + yastık 1.5 | 13x + koruma 25 / 50 + yastık 2 / %125 | 14x + koruma 20 / 50 |
+|---|---|---|---|
+| Canlıda ölçülen dolum (H21 +%6.992) | +%7.636, 9/10 (+622), kill 0 | +%7.765, 10/10 (+843), kill 0 | +%7.786, 10/10, kill 0 |
+| Emir defteri kayması ×1.5 (H21 +%7.602) | +%7.871, 7/10 (+211), kill 0 | +%7.652, 7/10 (+295), kill 0 | +%8.123, 8/10, kill 0 |
+| Kayma ×2 (H21 +%5.915) | +%5.845, 5/10 (+8), kill 0 | +%5.748, 6/10 (+96), kill 0 | +%5.880, 5/10, **kill 8 çekilişte** |
+| Kötümser stop (0. çekiliş; H21 kill 12) | kill 11, alt çeyrek −%5 | kill 9, alt çeyrek +%7 | |
+
+14x elendi (kayma ×2'de kill-switch). Büyük düşüşü azaltmak için denenenler (yastıkla birlikte küçültme 35 / 50, muafiyet
+%20, fren boyu %25) kârın çoğunu da geri aldı (ör. yastık 2 / %125 + küçültme 35 / 50: +%9.571, %60+ 12).
+
+**Öneri (kod değişikliği yok, yalnız ayar):** `FUTURES_LEVERAGE=13`, `FUTURES_GUARD_PCT=25`, `FUTURES_GUARD_SIZE_PCT=50`
+ve kâr yastığı: dengeli `FUTURES_CUSHION_X=1.5` (ortanca +%5, %60+ 7 → 12.5) ya da daha kârlı
+`FUTURES_CUSHION_SIZE_PCT=125` (ortanca +%9, %60+ 7 → 18.5). Telegram: sermaye koruması sayfasına %25 seçeneği eklendi.
+**Rapordaki tek çekiliş:** sunucu raporu 0. çekilişi kullanır; H21 o çekilişte şanslı (71 hesapta +%11.491). Bu
+ayarlarda 0. çekiliş +%10.706 (yastık 1.5) / +%11.024 (yastık 2 / %125): rapor daha düşük görünebilir, 10 çekilişte
+8-9'unda daha iyi. Kill-switch 0. çekilişte de 0.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon

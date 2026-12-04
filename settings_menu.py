@@ -147,7 +147,7 @@ FALL7_EXEMPT_CHOICES = (0, 2, 2.5, 3)      # Bıçakta sert çöküş muafiyeti:
 FALL7_BTC_CHOICES = (0, 5, 10, 15)         # Bıçakta piyasa düşüşü: BTC'nin son 7 günlük düşüşü % (rapor 34)
 FALL7_BTC_FIRST_CHOICES = (0, 1.25, 1.35, 1.5)   # BTC haftasında ilk pozisyon için en az düşüş / eşik (rapor 35)
 # Sermaye koruması (rapor 26 araştırması, 26 Kasım; varsayılan kapalı): bota verilen sermayeye göre toplam zarar eşiği ve boy
-GUARD_CHOICES = (0, 20, 30, 40)
+GUARD_CHOICES = (0, 20, 25, 30, 40)   # 25: rapor 48 önerisi (13x + koruma %50 boy ile)
 GUARD_SIZE_CHOICES = (50, 60, 70)
 CUSHION_CHOICES = (0, 1.5, 2, 3)          # Kâr yastığı: bota verilen sermayenin kaç katında (0 = kapalı)
 CUSHION_SIZE_CHOICES = (112.5, 125)
