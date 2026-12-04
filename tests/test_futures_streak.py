@@ -85,6 +85,16 @@ def streak_case(over, outcome):
     return p, fb.simulate(p, bt_data(), sigs, w)
 
 
+def test_streak_counts_only_trades_closed_before_the_signal():
+    """Rapor 46: sinyal dakikasında (kapanış ms = sinyal anı) kapanan işlem canlıda henüz bilinmez, seriye girmez."""
+    p = params(streak_trades=3)
+    closed = [(BASE_MS - 3 * MIN, 1.0), (BASE_MS - 2 * MIN, 2.0), (BASE_MS - MIN, 3.0), (BASE_MS, -9.0),
+              (BASE_MS + MIN, -9.0)]
+    assert fb.streak_avg_at(p, closed, BASE_MS) == pytest.approx(2.0)                  # Son üç ÖNCEKİ işlem
+    assert fb.streak_avg_at(p, closed, BASE_MS + MIN) == pytest.approx(-4.0 / 3)       # Bir dakika sonra o da sayılır
+    assert fb.streak_avg_at(p, closed[3:], BASE_MS) is None                            # Önceden kapanan yok
+
+
 def test_slots_engine_sizes_extra_by_recent_results():
     p_off, off = streak_case({}, LOSS)
     p_cold, cold = streak_case(dict(streak_cold_size_pct=50.0), LOSS)

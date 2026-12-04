@@ -1329,9 +1329,11 @@ def streak_on(p: SimParams) -> bool:
 
 
 def streak_avg_at(p: SimParams, closed: List[Tuple[int, float]], t_ms: int) -> Optional[float]:
-    """Seri ortalaması t_ms anında: `closed` = (kapanış ms, işlem başı net %) çıkışa göre sıralı; yalnız o ana kadar
-    kapanmış son streak_trades işlem sayılır (canlı: durumdaki son kapanan işlemler). Yetersizse None."""
-    hi = bisect.bisect_right(closed, (t_ms, math.inf))
+    """Seri ortalaması t_ms anında: `closed` = (kapanış ms, işlem başı net %) çıkışa göre sıralı; yalnız o andan ÖNCE
+    kapanmış son streak_trades işlem sayılır (canlı: durumdaki son kapanan işlemler). Kapanış ms çıkış mumunun açılışıdır:
+    t_ms'de başlayan dakikada kapanan işlem sinyal anında henüz kapanmamıştır, sayılmaz (rapor 46: sayılınca çöküş
+    dakikasındaki zarar kesler aynı dakikanın sinyallerini önceden küçültüyordu). Yetersizse None."""
+    hi = bisect.bisect_left(closed, (t_ms, -math.inf))
     nets = [x[1] for x in closed[max(0, hi - int(p.streak_trades)):hi]]
     return streak_avg(nets, p.streak_trades)
 
