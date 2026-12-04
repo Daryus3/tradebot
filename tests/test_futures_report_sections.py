@@ -422,8 +422,8 @@ def test_rolling_draws_combines_seeds_and_reuses_the_report_draw(fcfg, monkeypat
     base = {"n": 71, "median": 500.0, "dd60": 9, "kills": 2}
     out = fb.rolling_draws(p, data, sigs, windows, base=base, seeds=10)
     assert seen == list(range(1, 10))                                   # 0. çekiliş (raporunki) yeniden hesaplanmaz
-    assert out == {"n": 71, "draws": 10, "median": 1450.0, "lo": 500.0, "hi": 1900.0, "dd60": 5.5, "kills": 3,
-                   "kill_draws": 2}
+    assert out == {"n": 71, "draws": 10, "median": 1450.0, "mean": 1400.0, "lo": 500.0, "hi": 1900.0, "dd60": 5.5,
+                   "kills": 3, "kill_draws": 2}
     assert fb.rolling_draws(replace(p, be_intrabar=False), data, sigs, windows, base=base) is None   # Çekiliş yok
     monkeypatch.setattr(fb, "rolling_summary", lambda *a, **k: None)
     assert fb.rolling_draws(p, data, sigs, windows, base=base, seeds=3) is None                    # Veri kısa
@@ -434,11 +434,12 @@ def test_summary_shows_the_ten_draw_line(fcfg):
     ev = fb.evaluate(fb.params_from_cfg(on), data, sigs, windows)
     roll = {"n": 72, "median": 11002.2, "dd60": 24, "kills": 0}
     levs = [fb.LevRow(on.futures_leverage, ev, "", roll)]
-    draws = {"n": 72, "draws": 10, "median": 9887.0, "lo": 8500.0, "hi": 11024.0, "dd60": 18.5, "kills": 0,
-             "kill_draws": 0}
+    draws = {"n": 72, "draws": 10, "median": 9887.0, "mean": 9808.0, "lo": 8500.0, "hi": 11024.0, "dd60": 18.5,
+             "kills": 0, "kill_draws": 0}
     lines = fb.format_report(on, data, ev, funnel, levs=levs, roll_draws=draws).splitlines()
     line = next(x for x in lines if "🎲" in x)
-    assert "Aynı 72 hesap 10 çekilişte" in line and "ortanca +9887.0%" in line and "+8500.0% … +11024.0%" in line
+    assert "Aynı 72 hesap 10 çekilişte" in line and "ortanca +9887.0%, ortalama +9808.0%" in line
+    assert "(çekilişler +8500.0% … +11024.0%)" in line
     assert line.endswith("%60'ı aşan düşüş ortanca 18.5 | kill-switch hiçbirinde yok")
     killed = fb.format_report(on, data, ev, funnel, levs=levs, roll_draws={**draws, "kills": 3, "kill_draws": 2})
     assert "kill-switch 2 çekilişte (3 hesap)" in killed

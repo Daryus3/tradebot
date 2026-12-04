@@ -2232,9 +2232,12 @@ def rolling_draws(p: SimParams, data: FutData, signals, windows, base: Optional[
     if any(r is None for r in rolls):
         return None
     med = [r["median"] for r in rolls]
-    return {"n": rolls[0]["n"], "draws": len(rolls), "median": float(np.median(med)), "lo": min(med), "hi": max(med),
-            "dd60": float(np.median([r["dd60"] for r in rolls])), "kills": int(sum(r["kills"] for r in rolls)),
-            "kill_draws": sum(1 for r in rolls if r["kills"])}
+    # Ortalama da: ayar her çekilişte biraz iyileştirdiğinde çekilişlerin ortancası ortadaki iki çekilişe bağlı kalıp
+    # neredeyse oynamayabilir (rapor 49: yastık 3 / %135 10/10 çekilişte iyi, ortanca +%9.887 → +%9.929, ortalama
+    # +%9.808 → +%10.202)
+    return {"n": rolls[0]["n"], "draws": len(rolls), "median": float(np.median(med)), "mean": float(np.mean(med)),
+            "lo": min(med), "hi": max(med), "dd60": float(np.median([r["dd60"] for r in rolls])),
+            "kills": int(sum(r["kills"] for r in rolls)), "kill_draws": sum(1 for r in rolls if r["kills"])}
 
 
 def leverage_table(cfg, data: FutData, signals, windows,
@@ -2836,8 +2839,8 @@ def support_variant_rows(base: SimParams, ev, has_support: bool) -> List[Tuple[s
     return rows
 
 
-CUSHION_X_TRIES = (1.5, 2.0, 2.5, 3.0)   # Kâr yastığı katı (rapor 26 araştırması, 26 Kasım; 2.5: rapor 49)
-CUSHION_SIZE_TRIES = (112.5, 125.0, 140.0)   # Yastıktaki boy (%; 140: rapor 49)
+CUSHION_X_TRIES = (1.5, 2.0, 3.0)        # Kâr yastığı katı (rapor 26 araştırması, 26 Kasım)
+CUSHION_SIZE_TRIES = (112.5, 125.0, 135.0)   # Yastıktaki boy (%; 135: rapor 49, 3 katla)
 
 
 def cushion_variant_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
@@ -4880,9 +4883,10 @@ def summary_lines(p: SimParams, res: FutResult, ev: Evaluation, levs, live: Opti
         if roll_draws:
             kills = (f"{roll_draws['kill_draws']} çekilişte ({roll_draws['kills']} hesap)" if roll_draws["kills"]
                      else "hiçbirinde yok")
+            mean = f", ortalama {_pct(roll_draws['mean'])}" if roll_draws.get("mean") is not None else ""
             L.append(f"  🎲 Aynı {roll_draws['n']} hesap {roll_draws['draws']} çekilişte (mum içi başabaş; ayarları "
-                     f"raporlar arasında bu satırla karşılaştırın): ortanca {_pct(roll_draws['median'])} (çekilişler "
-                     f"{_pct(roll_draws['lo'])} … {_pct(roll_draws['hi'])}) | %60'ı aşan düşüş ortanca "
+                     f"raporlar arasında bu satırla karşılaştırın): ortanca {_pct(roll_draws['median'])}{mean} "
+                     f"(çekilişler {_pct(roll_draws['lo'])} … {_pct(roll_draws['hi'])}) | %60'ı aşan düşüş ortanca "
                      f"{roll_draws['dd60']:g} | kill-switch {kills}")
     fixed = ev.trades
     if fixed:

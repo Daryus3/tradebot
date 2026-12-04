@@ -4189,6 +4189,169 @@ ve kâr yastığı: dengeli `FUTURES_CUSHION_X=1.5` (ortanca +%5, %60+ 7 → 12.
 ayarlarda 0. çekiliş +%10.706 (yastık 1.5) / +%11.024 (yastık 2 / %125): rapor daha düşük görünebilir, 10 çekilişte
 8-9'unda daha iyi. Kill-switch 0. çekilişte de 0.
 
+#### Rapor 49 araştırması: rapor_10 ve ilk pozisyonun payı (Aralık 2026)
+Taban: H22 (rapor 48 önerisi: H21 + 13x + koruma 25 / 50 + kâr yastığı 2 kat / %125; sunucudaki rapor_10 bu ayarla),
+**4.000 USDT**, düzeltilmiş motor, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. Şart (rapor 48 gibi): kill-switch
+10 çekilişin hiçbirinde, canlıda ölçülen dolum ve emir defteri kayması ×1.5 / ×2 streslerinde de tetiklenmemeli.
+
+**rapor_10 neden "az arttı"?** İki ayrı ölçü var:
+
+| rapor_9 (H21) → rapor_10 (H22) | rapor_9 | rapor_10 | Açıklama |
+|---|---|---|---|
+| A: 2020'de açılan tek hesap | 9.752.176 | 9.764.182 | A kaldıraçtan neredeyse bağımsız: hesap büyüyünce boyu derinlik sınırı belirliyor |
+| 72 hesabın 12 ay ortancası (0. çekiliş) | +%11.388 | +%11.002 | Rapor tek çekilişe bakar; H21 o çekilişte şanslıydı |
+| 72 hesapta %60'ı aşan düşüş | 13 | 24 | Kâr yastığı 2 kat / %125'in bedeli (rapor 48: 10 çekilişte 7 → 18.5) |
+| Kill-switch | 0 | 0 | |
+
+Rapor 48'deki beklenti 10 çekilişin ortancası içindi: H21 +%9.083 → H22 +%9.887, 10 çekilişin 9'unda daha iyi. Aynı
+yerde 0. çekiliş için H22 +%11.024 (H21 +%11.491) yazılmıştı; rapor_10'un +%11.002'si bununla uyumlu. Yani ayar
+beklendiği gibi çalışıyor, raporun tek çekilişi farkı göstermiyordu. Bu yüzden rapora yeni satır eklendi (özet bölümü):
+"🎲 Aynı 72 hesap 10 çekilişte ...: ortanca, ortalama (çekilişler en düşük … en yüksek) | %60'ı aşan düşüş | kill-switch".
+Ayarları raporlar arasında bu satırla karşılaştırın. Rapor süresi 6-9 dk uzar.
+
+**Zarar nereden geliyor?** H22'nin 0. çekilişinde en çok eriyen 6 hesabın 5'inde dibe kadar olan zararın neredeyse
+tamamı dalgadaki ilk pozisyonlardan (≥8 coin düşerken, açık pozisyon yokken açılan; bakiyenin %51.8'i teminat):
+her birinde −2.000 … −2.200 USDT; aynı dönemde ek pozisyonlar +200 … +400 USDT. Ör. 2023-03 başlangıçlı hesap
+10 Haziran 2023'te 2.121 USDT'ye indi: dalga ilk pozisyonları 21 işlemde −2.033, ekler 85 işlemde +219 USDT.
+
+**Tur 1-2: ilk pozisyonun riskini kaydırmak.** Stopu sıkılaştırmak çok kötü (sıçrama stoptan önce gelmiyor). İlk
+pozisyonu küçültüp kaldıracı 14x'e çıkarmak, ek pozisyonları aynı tutarda bırakıyor ve ilk pozisyonun tutarını (teminat
+× kaldıraç) neredeyse değiştirmiyor; kazanç küçük:
+
+| Aday | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek | Kill-switch olan çekiliş |
+|---|---|---|---|---|---|---|
+| H22 (rapor_10) | +%9.887 | 18.5 | +%3.650 | – | – | 0 |
+| Dalga ilk pozisyonu ×0.8 | +%9.145 | 10.5 | +%3.502 | 0/10 (−743) | 3/10 (−16) | 0 |
+| Dalga ilk ×0.8 + 14x | +%9.753 | 15.5 | +%4.079 | 4/10 (−188) | 7/10 (+370) | 0 |
+| Dalga ilk ×0.8 + ekler ×1.25 · ×0.7 + ekler ×1.5 | +%9.345 · +%8.791 | 23 · 25.5 | | 2 · 1/10 | 8 · 8/10 | 0 · 0 |
+| Dalga ilk pozisyonunda stop %4 · %3.5 (şimdi %4.75) | +%7.517 · +%7.110 | 19 · 10 | +%2.220 · +%2.201 | 0 · 0/10 (−2.061 · −2.386) | 0 · 0/10 | 0 · 0 |
+| Yalnız çöküş boyu %25 (şimdi %50) | +%9.470 | 19 | +%3.521 | 1/10 (−322) | 5/10 (−42) | 0 |
+| Yalnız çöküş %25 + 14x | +%9.969 | 24.5 | +%3.817 | 9/10 (+297) | 4/10 (−34) | **2** |
+| İlk pozisyon ×0.9 · ×0.85 · ×0.8 + 14x | +%9.956 · +%9.651 · +%9.549 | 19 · 15.5 · 14 | | 6 · 7 · 4/10 | 8 · 8 · 9/10 | 0 · 0 · 0 |
+| İlk ×0.75 + 15x | +%9.557 | 21 | +%4.243 | 6/10 (+38) | 10/10 (+585) | 0 |
+| **Ayar: kullanım %90 + ek %18.5 + 14x** | **+%10.209** | 19.5 | +%3.856 | **8/10 (+235)** | **10/10 (+170)** | 0 |
+| Ayar: kullanım %87 + ek %19.5 + 14x | +%9.516 | 15 | +%3.885 | 5/10 (+62) | 8/10 (+299) | 0 |
+| Ayar: kullanım %84 + ek %20.7 + 14x | +%9.439 | 12 | +%3.789 | 2/10 (−150) | 7/10 (+215) | **2** |
+
+"Ayar" satırları kodsuz eşdeğerler: ilk pozisyon payı = kullanım / (1 + 5 × ek); kullanım %90 + ek %18.5 → ilk
+pozisyon %46.8 (H22: %51.8), ekler %8.65 (aynı). 14x'te ilk pozisyonun tutarı 4.000 USDT'de 26.9 binden 26.2 bine
+iner, eklerinki %8 artar.
+
+**Stres** (10 çekiliş; eşli: aynı stresteki H22'ye göre daha iyi çekiliş sayısı, fark ortancası ve ortalaması; %60+:
+H22 → aday; kill-switch: 10 çekilişte):
+
+| Stres | Kullanım %90 + ek %18.5 + 14x | Kullanım %87 + ek %19.5 + 14x |
+|---|---|---|
+| Stressiz | 8/10, ortanca +235, ortalama +303; %60+ 18.5 → 19.5; kill 0 | 5/10, +62, +72; 18.5 → 15; kill 0 |
+| Canlıda ölçülen dolum | 6/10, +98, **ortalama −216** (4 çekilişte −780 … −1.540); 13 → 16; kill 0 | 2/10, −123, −180; 13 → 15; kill 0 |
+| Emir defteri kayması ×1.5 | 7/10, +112, +263; 17 → 21; kill 0 | 7/10, +288, +218; 17 → 17; kill 0 |
+| Kayma ×2 | 5/10, −70, −52; 18 → 25.5; kill 0 | 7/10, +206, +313; 18 → 23.5; kill 0 |
+| Kötümser stop (0. çekiliş, H22 kill 9) | kill 9, alt çeyrek +%7 → +%14 | kill 11 |
+| Kayma ×3 · canlı dolum + kayma ×3 (0. çekiliş) | kill 0 · 0; ortanca +%7.532 → +%7.313 · +%7.611 → +%7.421 | kill 0 · 0 |
+
+Kill-switch hiçbir streste artmıyor (14x rapor 48'de kayma ×2'de 8 çekilişte kill-switch veriyordu; küçük ilk pozisyonla
+vermiyor). Ama kazanç sağlam değil: en gerçekçi streste (canlıda ölçülen dolum) ortalamada geride, kayma ×2'de başa
+baş; %60'ı aşan düşüş 3-7 hesap artıyor. **Önerilmedi.**
+
+**Tur 3-4: kâr yastığı ve pozisyon sayısı.** U90 = kullanım %90 + ek %18.5 + 14x. Eşli: H22'ye göre (fark ortancası,
+parantezde ortalaması).
+
+| Aday | 12 ay ortanca | %60+ | Eşli: ortanca | Eşli: alt çeyrek | Kill-switch olan çekiliş |
+|---|---|---|---|---|---|
+| U90 | +%10.209 | 19.5 | 8/10 +235 (+303) | 10/10 +170 | 0 |
+| U90 + yastık 2.5 kat / %140 | +%9.981 | 20.5 | 8/10 +330 (+357) | 8/10 +363 | 0 |
+| U90 + yastık 1.5 kat / %125 | +%10.295 | 22 | 7/10 +407 (+410) | 6/10 +46 | 0 |
+| U90 + yastık 2 kat / %150 · 3 kat / %150 | +%9.826 · +%9.881 | 28 · 23 | 8 · 7/10 (+416 · +335) | 6 · 6/10 | 0 · 0 |
+| Kullanım %92.5 + ek %17.6 + 14x | +%10.095 | 23 | 8/10 +356 (+322) | 7/10 +187 | 0 |
+| U90 ama 13x · 13x + yastık 2 kat / %150 | +%9.561 · +%9.650 | 11.5 · 26 | 3 · 4/10 (−205 · −48) | 4 · 4/10 | 0 · 0 |
+| 7 pozisyon + ek %20 + 14x (kullanım %95) | +%9.654 | 20 | 4/10 −31 (+76) | **10/10 +522** | 0 |
+| 7 pozisyon + ek %16.7 + 14x | +%9.819 | 21.5 | 7/10 +324 (+235) | 7/10 +191 | 0 |
+| 7 pozisyon + ek %20 + 13x · ek %18 + 14x · 8 pozisyon + ek %18 + 14x | +%9.306 · +%9.494 · +%9.713 | 19 · 19.5 · 17 | 1 · 5 · 5/10 | 8 · 8 · 7/10 | 2 · 2 · 2 |
+| 7 pozisyon + ek %20 + 15x | +%9.988 | 25 | 7/10 +139 | 8/10 +544 | **5** |
+| 5 pozisyon + kullanım %90 + ek %18.5 + 14x | +%10.440 | 24.5 | 9/10 +425 (+515) | 8/10 +140 | **2** |
+
+İlk pozisyonu küçültmek tek başına kârı düşürüyor (U90 13x: 3/10); kazanç 14x'ten geliyor, küçük ilk pozisyon yalnız
+14x'in kill-switch'ini önlüyor. 7 pozisyon (canlıda en çok 6 ayarlanabiliyor) ortancayı artırmıyor, alt çeyreği
+iyileştiriyor.
+
+**Tur 5: çıkışlar yeniden.** Çıkışlar rapor 15-30'da eski motorla seçilmişti; düzeltilmiş motor ve H22 boyuyla
+yeniden denendi. Hepsi H22'den kötü, şimdiki çıkışlar yerinde:
+
+| Değişiklik | 12 ay ortanca | %60+ | Eşli: ortanca | Kill-switch olan çekiliş |
+|---|---|---|---|---|
+| Zarar kes %5 · %4.5 (şimdi %4.75) | +%8.973 · +%8.432 | 22.5 · 12.5 | 0 · 0/10 (−650 · −749) | **5** · 0 |
+| Kâr al %6.5 · %5.5 (şimdi %6) | +%9.414 · +%9.795 | 18 · 17.5 | 3 · 5/10 (−212 · −25) | 0 · 0 |
+| Başabaş tetiği %1.0 · %1.25 (şimdi %1.1) | +%9.630 · +%9.224 | 17 · 21 | 3 · 2/10 (−191 · −286) | 0 · 0 |
+| Zaman stopu 50 dk (şimdi 45) | +%9.432 | 17 | 3/10 (−202) | 0 |
+
+**Tur 6-7: kâr yastığı H22'de (13x).** Kâr yastığı (`FUTURES_CUSHION_X` / `_SIZE_PCT`) sermaye başlangıcın X katına
+çıkınca yeni pozisyonları büyütür; kill-switch çizgisi (başlangıcın %40'ı) o noktada çok uzaktır.
+
+| Yastık | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek | Kill-switch olan çekiliş |
+|---|---|---|---|---|---|---|
+| 2 kat / %125 (H22) | +%9.887 | 18.5 | +%3.650 | – | – | 0 |
+| 1.5 kat / %125 | +%9.672 | 20 | | 6/10 +13 (−30) | 4/10 | 0 |
+| 2 kat / %135 | +%9.969 | 21.5 | +%3.767 | 9/10 +282 (+330) | 6/10 +47 | 0 |
+| 2.5 kat / %135 | +%9.893 | 18.5 | +%3.771 | 8/10 +261 (+303) | 7/10 +82 | 0 |
+| 2.5 kat / %140 | +%10.099 | 19.5 | +%3.750 | 8/10 +524 (+379) | 6/10 +88 | 0 |
+| **3 kat / %135** | +%9.929 | **14.5** | +%3.679 | **10/10 +354 (+394)** | 7/10 +50 | 0 |
+| 3 kat / %130 · %140 | +%9.800 · +%10.062 | 13.5 · 17 | | 4 · 10/10 (−37 · +475) | 5 · 4/10 | 0 · 0 |
+| 3.5 kat / %135 · %140 · 4 kat / %135 | +%9.893 · +%9.931 · +%9.753 | 14.5 · 16 · 15 | | 8 · 7 · 5/10 | 3 · 4 · 4/10 | 0 · 0 · 0 |
+| 2 kat / %150 · 3 kat / %150 · 4 kat / %150 | +%9.496 · +%9.643 · +%9.913 | 28 · 21.5 · 22 | | 6 · 6 · 5/10 | 3 · 3 · 2/10 | 0 · 0 · 0 |
+
+%135-140 boy 2-3 katta tutarlı biçimde iyi; %150 büyük düşüşü artırıp kazancı siliyor. Eşik çevresinde sonuç oynak
+(3 kat: %130 4/10, %135 10/10), o yüzden stresle seçildi:
+
+**Yastık stresleri** (10 çekiliş; eşli: aynı stresteki H22'ye göre, fark ortancası ve parantezde ortalaması; %60+:
+H22 → aday):
+
+| Stres | Yastık 2.5 kat / %140 | Yastık 2 kat / %135 | Yastık 3 kat / %135 |
+|---|---|---|---|
+| Stressiz | 8/10 +524 (+379); 18.5 → 19.5 | 9/10 +282 (+330); 18.5 → 21.5 | 10/10 +354 (+394); 18.5 → 14.5 |
+| Canlıda ölçülen dolum (H22 +%7.765) | 9/10 +418 (+393); 13 → 19.5 | 9/10 +478 (+462); 13 → 21 | 7/10 +381 (+292); 13 → 17 |
+| Emir defteri kayması ×1.5 (H22 +%7.652) | **10/10** +413 (+481); 17 → 21 | 8/10 +324 (+269); 17 → 20.5 | 8/10 +303 (+230); 17 → 18 |
+| Kayma ×2 (H22 +%5.748) | 6/10 +272 (+164); 18 → 25.5 | 6/10 +147 (+296); 18 → 26 | 3/10 −99 (−69); 18 → 22.5 |
+| Kill-switch (bütün streslerde, 10 çekiliş) | 0 | 0 | 0 |
+
+**Sert stres** (0. çekiliş, 71 hesap, kill-switch açık; H22 → aday; ortanca, alt çeyrek, kill-switch olan hesap):
+
+| Stres | H22 | Yastık 2.5 kat / %140 | Yastık 2 kat / %135 | Yastık 3 kat / %135 |
+|---|---|---|---|---|
+| Kayma ×3 | +%7.532, +%2.352, 0 | +%7.166, +%1.922, 0 | +%8.108, +%2.103, 0 | +%7.598, +%2.162, 0 |
+| Canlı dolum + kayma ×3 | +%7.611, +%2.311, 0 | +%6.997, +%2.108, 0 | +%6.937, +%2.049, 0 | +%7.887, +%2.274, 0 |
+| Kötümser stop (fitilin ortası) | +%156, +%7, **9** | +%97, −%2, **11** | +%95, +%6, **10** | +%117, +%4, **10** |
+
+**Kötümser stop 10 çekilişte** (her çekilişte 71 hesap; toplam 710 hesapta kill-switch; eşli: 12 ay ortancası):
+
+| Aday | Kill-switch olan hesap (10 çekilişte toplam) | Çekiliş başına | 12 ay ortanca | Eşli |
+|---|---|---|---|---|
+| H22 | 100 | 8-14 | +%117 | – |
+| **Yastık 3 kat / %135** | **99** | 8-14 | +%119 | 7/10 (+17) |
+| Yastık 2 kat / %135 | 104 | 8-14 | +%89 | 3/10 (−17) |
+| Yastık 2.5 kat / %140 | **111** | 8-15 | +%106 | 4/10 (−13) |
+
+Kötümser stop (stop fitilin ortasından dolar) en kötü durum varsayımıdır; H22'de de hesapların ~%14'ünde kill-switch
+var. 3 kat / %135 bu riski artırmayan tek aday.
+
+**Öneri (kod değişikliği yok, yalnız ayar):** `FUTURES_CUSHION_X=3`, `FUTURES_CUSHION_SIZE_PCT=135` (şimdi 2 / 125;
+diğerleri H22 gibi, 13x). Sermaye bota verilenin 3 katına çıkınca yeni pozisyonlar %135 boy; 2-3 kat arasında yastık
+yok (bu yüzden büyük düşüş azalıyor). 10 çekilişin hepsinde daha iyi: çekilişlerin ortalaması +%9.808 → +%10.202 (+%4),
+canlıda ölçülen dolumda +%7.651 → +%7.943; %60'ı aşan düşüş 18.5 → 14.5; kill-switch hiçbir çekilişte ve streste
+artmıyor. Zayıf yanı: emir defteri kayması ×2'de 3/10 (−99). Daha kârlı ama riskli seçenek: 2.5 / 140 (canlı dolumda
+9/10 +418, ama kötümser stopta kill-switch 100 → 111). Telegram: 🧯 Risk sigortaları → 🛏️ (%135 ve %140, 2.5 kat
+düğmeleri eklendi).
+
+**Raporda beklenen:** 0. çekiliş (sunucu raporunun ana satırı) 71 hesapta +%11.024 → +%11.485, %60+ 22 → 21. Çekilişlerin
+ortancası çok az oynar (+%9.887 → +%9.929): ortadaki iki çekilişte fark küçük. Bu yüzden 🎲 satırına çekilişlerin
+**ortalaması** da eklendi (+%9.808 → +%10.202); ayarları raporlar arasında bununla karşılaştırın.
+
+**Doğrulanamayan: Binance kaldıraç kademeleri.** Binance pozisyon büyüdükçe izin verilen kaldıracı düşürür; ayarlanan
+kaldıraca uymayan büyüklükteki emir reddedilir (`-2027`; bot "Vadeli pozisyon açılamadı" yazar ve o taramada sıradaki
+sinyallere geçmez). Backtest bunu bilmiyor (kademeler arşivde yok) ve kademe tablosu hesaba özel bir istek olduğu için
+buradan okunamadı. 4.000 USDT'de 13x'te ilk pozisyon ~26.9 bin USDT; kâr yastığında (3 katta, ×1.35) bakiyeyle
+birlikte büyür. Yeni komut: `main.py --kaldirac-kontrol` (salt okuma) her coin için ayarlanan kaldıraçta açılabilecek en
+büyük pozisyonu Binance'ten okuyup ilk pozisyonla ve ilk pozisyonun sığdığı en yüksek bakiyeyle karşılaştırır.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
