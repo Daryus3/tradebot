@@ -4048,6 +4048,77 @@ olarak `FUTURES_STREAK_HOT_BRAKE=false` (güvenli). Telegram: 24 saat freni sayf
 altında olabilir. Backtest bunu bilmiyor; canlı bot o coinde kaldıracı ayarlayamaz ve girişi yapamaz (kayıtta
 "önceden ayarlanamadı" / "kaldıraç 12x yapılamadı"). Çoksa 10x'e dönülmeli; o zaman kazancın çoğu gider.
 
+#### Rapor 47 araştırması: K ayarı ve sıcak fren muafiyetinin düşüş sınırı (Aralık 2026)
+Taban: H20 (rapor 46 "dengeli"; sunucudaki rapor_7 bu ayarla: 72 hesap ortancası +%10.951, %60+ 12, kill-switch 0),
+**4.000 USDT**, düzeltilmiş motor, 10 çekiliş, her ayın 1'inde başlayan 71 hesap.
+
+**Hatalı motor döneminde seçilen ayarlar yeniden (H20'ye göre).** Küçük ama tutarlı üç kazanç; diğerleri kötü:
+
+| Değişiklik | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek |
+|---|---|---|---|---|---|
+| H20 | +%8.919 | 12 | +%3.899 | – | – |
+| Derin çöküş sınırı %25 → %30 | +%9.110 | 13 | +%3.942 | 8/10 (+237) | 7/10 (+184) |
+| Sıcak seri eşiği +%0.8 → +%0.6 | +%9.043 | 12.5 | +%3.746 | 7/10 (+129) | 7/10 (+19) |
+| 24 saat freni %7 → %6 | +%9.194 | 14 | +%3.910 | 6/10 (+139) | 6/10 (+235) |
+| 13x | +%9.331 | 15 | +%4.292 | 8/10 (+619) | 9/10 (+503) |
+| Ek boy ilkinin %25 · %33'ü | +%8.344 · +%7.935 | 13.5 · 20 | | 0 · 1/10 | |
+| Derin ek ≥ eşik ×4 · durulma %3 · yeniden giriş boyu %100 | +%8.464 · +%8.537 · +%8.706 | 12.5 · 11.5 · 17 | | 1 · 1 · 3/10 | |
+| BTC haftası ×1.5 · ek kapı 6 · seri son 8 işlem | +%8.352 · +%8.607 · +%8.443 | 14 · 13 · 14.5 | | 0 · 3 · 1/10 | |
+| Vadeli-spot %0.3 · sıcak ek %150 · sıcak derin Kâr Al %9 | +%9.006 · +%8.893 · +%8.958 | 13.5 · 13.5 · 12.5 | | 6 · 6 · 4/10 | |
+
+**Yeni fikirler:**
+
+| Fikir | Sonuç | Karar |
+|---|---|---|
+| Saat / gün etkisi (UTC 4 saatlik dilimler, haftanın günleri, iki dönemde) | Dönemler arasında tutarlı fark yok (ör. 00-04 UTC +%0.18 / +%0.49) | Elendi |
+| İki kademeli düşüşte küçültme (zirveden %20-25 … %40 arası ×0.75) | 12x'te 1-2/10; 13x ile düz 13x'ten iyi değil | Elendi |
+| Zirveye yakınken büyüt (zirvenin %10'undan yakın → ×1.15) | 6/10 +92 | Gürültü |
+| Taze seri (seri yalnız son işlem ≤ 1-4 sa önce ya da 5 işlemin hepsi ≤ 6-24 sa içinde kapandıysa) | 0-2/10 | Elendi: eski dalganın sonuçları da bilgi taşıyor |
+| **Sıcak fren muafiyetinin düşüş sınırı** (muafiyet yalnız son 24 saatin zirvesinden düşüş < %X iken) | H20'de < %20: %60+ 12 → 5, 1/10 −466 | **Eklendi** (aşağıda) |
+
+**Birleşimler.** B = derin sınır %30 + sıcak eşik +%0.6; **K = B + fren %6 + 13x**:
+
+| Aday | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek |
+|---|---|---|---|---|---|
+| H20 | +%8.919 | 12 | +%3.899 | – | – |
+| B | +%9.195 | 13.5 | +%3.793 | 9/10 (+396) | 6/10 (+123) |
+| B + fren %6 | +%9.386 | 12.5 | +%3.765 | 8/10 (+621) | 6/10 (+72) |
+| B + 13x | +%9.950 | 14.5 | +%4.116 | 9/10 (+1.044) | 7/10 (+487) |
+| **K** | **+%9.986** | 15 | **+%4.211** | **10/10 (+1.366)** | **9/10 (+471)** |
+| K + muafiyet < %25 | +%9.492 | **10** | +%3.761 | 8/10 (+375) | 5/10 (−18) |
+| K + muafiyet < %20 · < %30 · < %40 | +%9.446 · +%9.361 · +%9.585 | 9 · 13 · 15 | | 8 · 9 · 10/10 | 4 · 5 · 5/10 |
+| K + küçültme 40 / 40 · 35 / 50 | +%9.781 · +%9.824 | 14.5 · 14.5 | | 10 · 10/10 | 6 · 6/10 |
+| B + 14x + küçültme 35 / 50 + muafiyet < %20 | +%9.538 | 14.5 | +%3.368 | 9/10 (+434) | 2/10 (−492) |
+
+**Stres testleri** (eşli: aynı stresteki H20'ye göre; sert stresler 0. çekilişte, kill-switch açık):
+
+| Stres | H20 | K | K + muafiyet < %25 |
+|---|---|---|---|
+| Canlıda ölçülen dolum: ortanca (eşli) | +%7.306 | **+%7.747 (10/10, +1.039)** | +%7.287 (7/10, +131) |
+| … %60+ · alt çeyrek | 14 · +%2.700 | 16 · +%2.868 | **11.5** · +%2.551 |
+| Emir defteri kayması ×1.5: ortanca (eşli) | +%7.317 | **+%8.026 (10/10, +736)** | +%7.751 (7/10, +357) |
+| … %60+ | 15.5 | 17.5 | **12.5** |
+| Kayma ×2: ortanca (eşli) | +%5.780 | **+%6.384 (10/10, +708)** | +%5.838 (7/10, +103) |
+| … %60+ | 19.5 | 21 | **16.5** |
+| Kötümser stop: ortanca · zararda · kill-switch | +%40 · 32 · 24 | +%12 · 30 · 25 | **+%163 · 23 · 17** |
+| 3 kat kayma: ortanca · %60+ | +%6.994 · 16 | **+%8.094** · 17 | +%6.992 · **12** |
+| Canlı dolum + 3 kat kayma: ortanca · %60+ | +%6.871 · 21 | **+%7.840** · 28 | +%7.612 · 23 |
+
+K her streste H20'den kârlı (10/10), alt çeyreği de çoğunlukla iyi; bedeli büyük düşüşün biraz artması. Muafiyet sınırı
+(%25) K'nın kârının yarısını koruyup büyük düşüşü ve en kötü stop durumunu belirgin azaltıyor. Resmi motor iki ayarda da
+araştırma motoruyla birebir aynı (2 çekiliş, tam dönem).
+
+**Eklenen ayar:** `FUTURES_STREAK_HOT_BRAKE_MAX_PCT` (0 = sınır yok; 1-90): sıcak seride fren muafiyeti
+(`FUTURES_STREAK_HOT_BRAKE=true`) yalnız bakiye son 24 saatin zirvesinin bu %'sinden az altındayken geçerli; daha derin
+düşüşte sıcak seride de ek pozisyonlara 24 saat freni uygulanır. Canlı bot ve backtest aynı kuralı kullanır
+(`config.hot_brake_relief_ok`). Telegram: 🌊 Dalga modu → 🧱 (yalnız muafiyet ve 24 saat freni açıkken görünür); rapor
+başlığındaki 🔥 satırında yazar, tek kural tablosunda %20 / %30 / sınırsız satırları.
+
+**Öneri:** en kârlısı **K**: `FUTURES_DEPTH_CAP_DEEP_PCT=30`, `FUTURES_STREAK_HOT_PCT=0.6`, `FUTURES_DAY_BRAKE_PCT=6`,
+`FUTURES_LEVERAGE=13` (diğerleri H20 gibi). Daha az riskli seçenek: K + `FUTURES_STREAK_HOT_BRAKE_MAX_PCT=25`.
+**Doğrulanamayan:** 13x'i Binance bazı coinlerde kabul etmeyebilir (12x'te sunucuda 25 / 25 coin kabul etti); geçişten
+sonra kayıtta "ayarlanamadı" satırı aranmalı.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon

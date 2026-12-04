@@ -758,6 +758,15 @@ def window_peak(marks: Sequence[Tuple[float, float]], now: float, span: float, c
     return peak
 
 
+def hot_brake_relief_ok(max_pct: float, capital: float, peak24: float) -> bool:
+    """Sıcak seride fren muafiyeti (FUTURES_STREAK_HOT_BRAKE) bu düşüşte geçerli mi (FUTURES_STREAK_HOT_BRAKE_MAX_PCT;
+    rapor 47 araştırması): sınır kapalıysa (≤ 0) ya da sermaye son 24 saatin zirvesinin max_pct'den az altındaysa True.
+    Daha derin düşüşte sıcak seride de ek pozisyonlara 24 saat freni uygulanır. Canlı bot ve backtest ortak."""
+    if max_pct <= 0 or peak24 <= 0:
+        return True
+    return (1 - capital / peak24) * 100 < max_pct
+
+
 def futures_brake_factor(cfg, capital: float, peak24: float) -> float:
     """24 saat freni çarpanı: dd_scale_factor, FUTURES_DAY_BRAKE_PCT / FUTURES_DAY_BRAKE_SIZE_PCT ve son 24 saatin
     zirvesiyle."""
@@ -1232,6 +1241,8 @@ class Config:
     futures_streak_hot_deep_size_pct: float = 100.0
     futures_streak_hot_deep_tp_pct: float = 0.0
     futures_streak_hot_brake: bool = False
+    # Sıcak seride fren muafiyeti yalnız sermaye son 24 saatin zirvesinin bu %'sinden az altındayken (0 = sınır yok)
+    futures_streak_hot_brake_max_pct: float = 0.0
     # Sıcak seride ek pozisyonun başabaş tetiği (fiyat %; 0 = kapalı): ek pozisyon dalga dönerken daha geniş alanla izlenir
     futures_streak_hot_be_pct: float = 0.0
     # Başabaştan sonra yeniden giriş: ek pozisyon başabaş stopuyla kapanınca (çöküş düşüşü eşiğin X katı ve üstündeyse,
@@ -1684,6 +1695,9 @@ class Config:
         if not 10 <= self.futures_be_reentry_size_pct <= 100:
             errors.append("FUTURES_BE_REENTRY_SIZE_PCT 10-100 arasında olmalı (yeniden girişin boyu, normal ek "
                           "pozisyonun %'si)")
+        if not (self.futures_streak_hot_brake_max_pct == 0 or 1 <= self.futures_streak_hot_brake_max_pct <= 90):
+            errors.append("FUTURES_STREAK_HOT_BRAKE_MAX_PCT 0 (sınır yok) ya da 1-90 olmalı (sıcak seride fren "
+                          "muafiyeti yalnız son 24 saatin zirvesinden düşüş bu %'nin altındayken)")
         if not 0 <= self.futures_streak_hot_be_pct <= 10:
             errors.append("FUTURES_STREAK_HOT_BE_PCT 0 (kapalı) ile 10 arasında olmalı (sıcak seride ek pozisyonun "
                           "başabaş tetiği, fiyat %)")
@@ -2039,6 +2053,7 @@ def load_config(env_file: Optional[str] = None, mode_override: Optional[str] = N
         futures_streak_hot_deep_size_pct=_env_float("FUTURES_STREAK_HOT_DEEP_SIZE_PCT", 100.0),
         futures_streak_hot_deep_tp_pct=_env_float("FUTURES_STREAK_HOT_DEEP_TP_PCT", 0.0),
         futures_streak_hot_brake=_env_bool("FUTURES_STREAK_HOT_BRAKE", False),
+        futures_streak_hot_brake_max_pct=_env_float("FUTURES_STREAK_HOT_BRAKE_MAX_PCT", 0.0),
         futures_streak_hot_be_pct=_env_float("FUTURES_STREAK_HOT_BE_PCT", 0.0),
         futures_be_reentry_x=_env_float("FUTURES_BE_REENTRY_X", 0.0),
         futures_be_reentry_size_pct=_env_float("FUTURES_BE_REENTRY_SIZE_PCT", 100.0),
@@ -2278,6 +2293,11 @@ def _setting_notes(cfg: Config) -> List[str]:
         if cfg.futures_depth_cap_deep_pct > 0 and cfg.futures_depth_cap_pct <= 0:
             notes.append(f"FUTURES_DEPTH_CAP_DEEP_PCT={cfg.futures_depth_cap_deep_pct:g} etkisiz: derinliğe göre boy "
                          f"kapalı (FUTURES_DEPTH_CAP_PCT=0).")
+        if cfg.futures_streak_hot_brake_max_pct > 0 and (not cfg.futures_streak_hot_brake
+                                                         or cfg.futures_day_brake_pct <= 0):
+            notes.append(f"FUTURES_STREAK_HOT_BRAKE_MAX_PCT={cfg.futures_streak_hot_brake_max_pct:g} etkisiz: sıcak "
+                         f"seride fren muafiyeti (FUTURES_STREAK_HOT_BRAKE) ve 24 saat freni (FUTURES_DAY_BRAKE_PCT) "
+                         f"açık olmalı.")
         if cfg.futures_streak_hot_be_pct > 0 and not cfg.breakeven_enabled:
             notes.append(f"FUTURES_STREAK_HOT_BE_PCT={cfg.futures_streak_hot_be_pct:g} etkisiz: başabaş kapalı "
                          f"(BREAKEVEN_ENABLED=false).")

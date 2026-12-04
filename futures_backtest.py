@@ -44,7 +44,7 @@ from config import (DATA_DIR, DAY_BRAKE_HOURS, cushion_factor, dd_scale_factor, 
                     parse_crash_rules, scan_log_path, small_crash_tp_pct, extra_depth_skip, extra_deep_factor, crash_ratio,
                     tr_from, tr_from_num,
                     window_peak, BE_REENTRY_TP_PCT, BE_REENTRY_SL_PCT, BE_REENTRY_HOLD_MIN, BE_REENTRY_BE_PCT,
-                    BE_REENTRY_FLOOR_PCT, be_reentry_ok, depth_cap_pct_for)
+                    BE_REENTRY_FLOOR_PCT, be_reentry_ok, depth_cap_pct_for, hot_brake_relief_ok)
 from futures_data import FuturesArchive, concat, resample, slice_range
 from futures_depth import DEPTH_CHECK_MIN_NOTIONAL, DepthBook, daily_volume_fn
 from strategy import (BEAR_SMA_CHOICES, BIG_EXTRA_SLOTS, FUT_BAR_MS, FUT_HOUR_MS, QUALITY_CUTS, basis_pct,
@@ -785,6 +785,9 @@ class SimParams:
     streak_hot_deep_size_pct: float = 100.0
     streak_hot_deep_tp_pct: float = 0.0
     streak_hot_brake: bool = False
+    # Sıcak seride fren muafiyeti yalnız bakiye son 24 saatin zirvesinin bu %'sinden az altındayken (0 = sınır yok;
+    # canlı: FuturesBot._hot_relief_ok, config.hot_brake_relief_ok)
+    streak_hot_brake_max_pct: float = 0.0
     streak_hot_be_pct: float = 0.0
     # Başabaştan sonra yeniden giriş (FUTURES_BE_REENTRY_*; canlı: FuturesBot._maybe_be_reentry): ek pozisyon başabaşla
     # kapanınca, çöküş düşüşü eşiğin be_reentry_x katı ve üstündeyse ve dalgada başka pozisyon açıksa aynı coine çıkış
@@ -884,6 +887,7 @@ def params_from_cfg(cfg, **over) -> SimParams:
                   streak_hot_deep_size_pct=float(getattr(cfg, "futures_streak_hot_deep_size_pct", 100.0)),
                   streak_hot_deep_tp_pct=float(getattr(cfg, "futures_streak_hot_deep_tp_pct", 0.0)),
                   streak_hot_brake=bool(getattr(cfg, "futures_streak_hot_brake", False)),
+                  streak_hot_brake_max_pct=float(getattr(cfg, "futures_streak_hot_brake_max_pct", 0.0) or 0.0),
                   streak_hot_be_pct=float(getattr(cfg, "futures_streak_hot_be_pct", 0.0)),
                   be_reentry_x=float(getattr(cfg, "futures_be_reentry_x", 0.0)),
                   be_reentry_size_pct=float(getattr(cfg, "futures_be_reentry_size_pct", 100.0)),
@@ -1368,7 +1372,9 @@ def streak_line(p: SimParams, res: "FutResult") -> str:
     if p.streak_hot_deep_tp_pct > 0 and p.extra_deep_x > 0:
         hot_bits.append(f"derin ek pozisyonda Kâr Al %{p.streak_hot_deep_tp_pct:g}")
     if p.streak_hot_brake:
-        hot_bits.append("ek pozisyonlara 24 saat freni uygulanmaz")
+        hot_bits.append("ek pozisyonlara 24 saat freni uygulanmaz" + (
+            f" (bakiye son 24 saatin zirvesinin %{p.streak_hot_brake_max_pct:g} ya da daha fazla altındayken uygulanır)"
+            if p.streak_hot_brake_max_pct > 0 else ""))
     if p.streak_hot_be_pct > 0 and p.be_enabled:
         hot_bits.append(f"ek pozisyonun başabaş tetiği +%{p.streak_hot_be_pct:g}")
     if hot_bits:
@@ -1864,7 +1870,9 @@ def simulate_slots(p: SimParams, data: FutData, signals: Sequence[FutSignal], wi
             factor *= p.streak_hot_deep_size_pct / 100          # Sıcak seride derin ek pozisyon büyük boy
         deep = extra_deep_factor(p.extra_deep_x, p.extra_deep_size_pct, len(heap), s.metrics)
         factor *= deep                      # Derin ek pozisyon (boştaki teminatla sınırlı)
-        hot_brake = hot and p.streak_hot_brake
+        hot_brake = hot and p.streak_hot_brake and (     # Sıcak seride fren muafiyeti (derin düşüşte sınırlı)
+            p.streak_hot_brake_max_pct <= 0 or hot_brake_relief_ok(
+                p.streak_hot_brake_max_pct, equity, window_peak(curve, s.close_ms, DAY_BRAKE_MS, equity)))
         bf = 1.0 if fixed_notional or hot_brake else brake_factor(p, curve, s.close_ms, equity)
         factor *= bf                        # 24 saat freni (canlıda da diğer boy çarpanlarıyla birlikte)
         gf = 1.0 if fixed_notional else guard_factor(p, equity)
@@ -2384,6 +2392,7 @@ STREAK_COLD_SIZE_TRIES = (35.0, 75.0)     # Soğuk seride ek pozisyon boyu (%)
 STREAK_HOT_SIZE_TRIES = (150.0,)          # Sıcak seride ek pozisyon boyu (%)
 STREAK_HOT_BE_TRIES = (0.6, 1.0)          # Sıcak seride ek pozisyonun başabaş tetiği (%; rapor 38 araştırması)
 STREAK_HOT_DEEP_TP_TRIES = (7.0, 9.0)     # Sıcak seride derin ek pozisyonun Kâr Al'ı (%; rapor 36 araştırması)
+STREAK_HOT_BRAKE_MAX_TRIES = (20.0, 30.0)  # Sıcak fren muafiyetinin 24 saat düşüş sınırı (%; rapor 47 araştırması)
 
 
 BE_REENTRY_X_TRIES = (1.25, 2.0)          # Yeniden giriş için en az düşüş / eşik (rapor 40 araştırması)
@@ -2457,6 +2466,13 @@ def streak_rows(base: SimParams, ev) -> List[Tuple[str, "Evaluation"]]:
                      if not _same(t, base.streak_hot_deep_tp_pct)]
     if base.streak_hot_brake:
         rows.append(("Sıcak seride ek pozisyona da fren", ev(streak_hot_brake=False)))
+        if base.streak_hot_brake_max_pct > 0:
+            rows.append((f"Sıcak fren muafiyetinde düşüş sınırı yok (şimdi %{base.streak_hot_brake_max_pct:g})",
+                         ev(streak_hot_brake_max_pct=0.0)))
+        rows += [(f"Sıcak fren muafiyeti yalnız 24 sa düşüş < %{m:g}"
+                  + (f" (şimdi %{base.streak_hot_brake_max_pct:g})" if base.streak_hot_brake_max_pct > 0 else ""),
+                  ev(streak_hot_brake_max_pct=m)) for m in STREAK_HOT_BRAKE_MAX_TRIES
+                 if not _same(m, base.streak_hot_brake_max_pct)]
     if base.be_enabled:
         if base.streak_hot_be_pct > 0:
             rows.append(("Sıcak seride ek pozisyon başabaşı normal", ev(streak_hot_be_pct=0.0)))

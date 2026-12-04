@@ -103,6 +103,7 @@ STREAK_HOT_SIZE_CHOICES = (100, 125, 150)      # Seri: sıcak seride ek pozisyon
 STREAK_HOT_DEEP_SIZE_CHOICES = (100, 120, 150)  # Sıcak seride derin ek pozisyonun ek boyu % (rapor 36)
 STREAK_HOT_DEEP_TP_CHOICES = (0, 7, 8, 9)       # Sıcak seride derin ek pozisyonun Kâr Al'ı % (0 = kapalı)
 STREAK_HOT_BE_CHOICES = (0, 0.6, 0.8, 1.0)       # Sıcak seride ek pozisyonun başabaş tetiği % (0 = kapalı; rapor 38)
+STREAK_HOT_BRAKE_MAX_CHOICES = (0, 20, 25, 30)   # Sıcak fren muafiyeti: 24 saat düşüş sınırı % (0 = sınır yok; rapor 47)
 BE_REENTRY_X_CHOICES = (0, 1.5, 2)               # Başabaştan sonra yeniden giriş: en az düşüş / eşik (0 = kapalı; rapor 40)
 BE_REENTRY_SIZE_CHOICES = (50, 100)              # Yeniden girişin boyu (normal ek pozisyonun %'si)
 PAGE_TEXT_MAX = 3800        # Telegram mesajı 4096 karakter (gönderici 4000'de keser); açıklamalar sığdığı kadar eklenir
@@ -507,6 +508,10 @@ PAGES: Dict[str, Page] = {
             per_row=4),
         Row("FUTURES_STREAK_HOT_BRAKE", name="🚦 Sıcak seride ek pozisyona 24 saat freni uygulama",
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1),
+        Row("FUTURES_STREAK_HOT_BRAKE_MAX_PCT", icon="🧱", values=STREAK_HOT_BRAKE_MAX_CHOICES,
+            fmt=_off("muafiyet: her düşüşte", lambda v: f"muafiyet: 24 sa düşüş < %{v:g}"),
+            show=lambda cfg: (_crash(cfg) and cfg.futures_max_positions > 1 and cfg.futures_streak_hot_brake
+                              and cfg.futures_day_brake_pct > 0), per_row=4),
         Row("FUTURES_STREAK_HOT_BE_PCT", icon="🔓", values=STREAK_HOT_BE_CHOICES,
             fmt=_off("sıcak ek: normal başabaş", lambda v: f"sıcak ek: başabaş +%{v:g}"),
             show=lambda cfg: _crash(cfg) and cfg.futures_max_positions > 1 and cfg.breakeven_enabled, per_row=4),
@@ -1209,7 +1214,9 @@ class SettingsMenu:
                     bits.append(f"Kâr Al %{cfg.futures_streak_hot_deep_tp_pct:g}")
                 parts.append("sıcak derin ek: " + ", ".join(bits))
             if cfg.futures_streak_hot_brake:
-                parts.append("sıcakta ek pozisyona fren yok")
+                parts.append("sıcakta ek pozisyona fren yok" + (
+                    f" (24 sa düşüş < %{cfg.futures_streak_hot_brake_max_pct:g} iken)"
+                    if cfg.futures_streak_hot_brake_max_pct > 0 else ""))
             if cfg.futures_streak_hot_be_pct > 0 and cfg.breakeven_enabled:
                 parts.append(f"sıcakta ek pozisyon başabaşı +%{cfg.futures_streak_hot_be_pct:g}")
             now = f" | şu an %{avg:+.2f}" if avg is not None else " | şu an yeterli işlem yok"

@@ -307,3 +307,67 @@ def test_live_hot_deep_and_brake(fcfg, tmp_path):
     sig.metrics.update({"tactic": 1.0, "drop_pct": 35.0, "thr_pct": 10.0})
     cold._entry_margin(sig, 30.0)
     assert "hot_brake" not in sig.metrics and "hot_deep_tp" not in sig.metrics and sig.metrics["brake_size_pct"] == 50.0
+
+
+# ====================================================================== sıcak fren muafiyetinin düşüş sınırı (rapor 47)
+def test_hot_brake_max_setting_validation_env_and_note(fcfg, monkeypatch, tmp_path):
+    from config import hot_brake_relief_ok
+    assert fcfg.futures_streak_hot_brake_max_pct == 0.0
+    wave = replace(fcfg, futures_max_positions=4, futures_leverage=3, futures_extra_deep_x=3.0,
+                   futures_day_brake_pct=7.0, futures_day_brake_size_pct=35.0, futures_streak_hot_brake_max_pct=25.0,
+                   **HOT_DEEP)
+    wave.validate()
+    for bad in (0.5, 95.0, -1.0):
+        with pytest.raises(ConfigError):
+            replace(wave, futures_streak_hot_brake_max_pct=bad).validate()
+    monkeypatch.setenv("FUTURES_STREAK_HOT_BRAKE_MAX_PCT", "25")
+    assert EDITABLE["FUTURES_STREAK_HOT_BRAKE_MAX_PCT"].attr == "futures_streak_hot_brake_max_pct"
+    p = fb.params_from_cfg(load_config(env_file=str(tmp_path / "x.env"), mode_override="paper"))
+    assert p.streak_hot_brake_max_pct == 25.0
+    assert not any("HOT_BRAKE_MAX" in n for n in _setting_notes(wave))
+    for off in (dict(futures_streak_hot_brake=False), dict(futures_day_brake_pct=0.0)):
+        note = [n for n in _setting_notes(replace(wave, **off)) if "HOT_BRAKE_MAX" in n]
+        assert len(note) == 1 and "etkisiz" in note[0]
+    assert hot_brake_relief_ok(0.0, 50.0, 100.0)                     # Sınır yok: her düşüşte muaf
+    assert hot_brake_relief_ok(25.0, 80.0, 100.0) and not hot_brake_relief_ok(25.0, 75.0, 100.0)
+    assert hot_brake_relief_ok(25.0, 10.0, 0.0)                      # Zirve bilinmiyor: muaf
+
+
+def test_engine_hot_brake_relief_limit():
+    brake = dict(streak_cold_size_pct=50.0, day_brake_pct=1.0, day_brake_size_pct=50.0, streak_hot_brake=True)
+    _p, base, _r = hot_case(brake, loss_last=True)
+    _p, wide, _r = hot_case({**brake, "streak_hot_brake_max_pct": 90.0}, loss_last=True)
+    p_tight, tight, res = hot_case({**brake, "streak_hot_brake_max_pct": 1.0}, loss_last=True)
+    assert base["BBBUSDT"].hot_brake and wide["BBBUSDT"].hot_brake        # Düşüş sınırın altında: muafiyet sürer
+    assert wide["BBBUSDT"].margin == pytest.approx(base["BBBUSDT"].margin)
+    assert not tight["BBBUSDT"].hot_brake and tight["BBBUSDT"].braked      # Düşüş sınırı aştı: sıcakta da fren
+    assert tight["BBBUSDT"].margin / tight["AAAUSDT"].margin == pytest.approx(
+        0.5 * base["BBBUSDT"].margin / base["AAAUSDT"].margin)
+    assert "zirvesinin %1 ya da daha fazla altındayken uygulanır" in fb.streak_line(p_tight, res)
+
+
+def test_hot_brake_max_variant_rows(fcfg):
+    wave = replace(fcfg, futures_max_positions=4, futures_leverage=3, futures_extra_deep_x=3.0, **COLD, **HOT_DEEP)
+    rows = dict(fb.streak_rows(fb.params_from_cfg(wave), lambda **kw: kw))
+    assert rows["Sıcak fren muafiyeti yalnız 24 sa düşüş < %20"] == {"streak_hot_brake_max_pct": 20.0}
+    on = dict(fb.streak_rows(fb.params_from_cfg(replace(wave, futures_streak_hot_brake_max_pct=25.0)),
+                             lambda **kw: kw))
+    assert on["Sıcak fren muafiyetinde düşüş sınırı yok (şimdi %25)"] == {"streak_hot_brake_max_pct": 0.0}
+    assert on["Sıcak fren muafiyeti yalnız 24 sa düşüş < %30 (şimdi %25)"] == {"streak_hot_brake_max_pct": 30.0}
+
+
+def test_live_hot_brake_relief_limit(fcfg, tmp_path):
+    def braked_signal(max_pct, name):
+        bot, _fake, _notes, clock = live_bot(fcfg, tmp_path / name, [1.0] * 6, futures_extra_deep_x=3.0,
+                                             futures_day_brake_pct=10.0, futures_day_brake_size_pct=50.0,
+                                             futures_streak_hot_brake_max_pct=max_pct, **HOT_DEEP)
+        bot.open_futures(signal("BTCUSDT"), clock.t)
+        bot.state.capital_marks = [[clock.t - 3600, bot.state.capital * 1.25]]      # 24 saatin zirvesinden %20 düşüş
+        sig = signal("ETHUSDT")
+        sig.metrics.update({"tactic": 1.0, "drop_pct": 11.0, "thr_pct": 10.0})
+        bot._entry_margin(sig, 30.0)
+        return sig
+    relief = braked_signal(30.0, "wide")                     # %20 < %30: sıcak seride muafiyet sürer
+    assert relief.metrics.get("hot_brake") == 1.0 and "brake_size_pct" not in relief.metrics
+    braked = braked_signal(15.0, "tight")                    # %20 ≥ %15: sıcak seride de fren
+    assert "hot_brake" not in braked.metrics and braked.metrics["brake_size_pct"] == 50.0

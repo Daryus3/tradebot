@@ -41,7 +41,7 @@ import math
 import requests
 
 from config import (DAY_BRAKE_HOURS, MINUTE_SCAN_STEP_MS, futures_be_trigger, tr_from_num, futures_breadth_on,
-                    be_reentry_ok, be_reentry_metrics, depth_cap_pct_for,
+                    be_reentry_ok, be_reentry_metrics, depth_cap_pct_for, hot_brake_relief_ok,
                     futures_brake_factor, futures_close_only, futures_coin_list, window_peak,
                     futures_cushion_factor, futures_dd_factor, futures_guard_factor, futures_hold_minutes,
                     futures_tp_pct, futures_streak_on, extra_depth_skip, extra_deep_factor, crash_ratio, scan_log_path,
@@ -1865,7 +1865,7 @@ class FuturesBot(TradingBot):
         slots = self.slots()
         opened = [p for p in self.state.positions.values() if p.futures] if slots > 1 else []
         hot = bool(opened) and self._streak_hot()           # Sıcak seri (yalnız ek pozisyonda)
-        if hot and cfg.futures_streak_hot_brake and self._brake_factor() < 1:
+        if hot and cfg.futures_streak_hot_brake and self._brake_factor() < 1 and self._hot_relief_ok():
             brake = self._guard_factor(sig)                 # Sıcak seride ek pozisyona 24 saat freni uygulanmaz
             sig.metrics["hot_brake"] = 1.0
         else:
@@ -2127,6 +2127,17 @@ class FuturesBot(TradingBot):
             sig.metrics["cushion_size_pct"] = round(cushion * 100, 1)
             sig.metrics["cushion_x"] = round(state.capital / state.start_capital, 2)
         return factor * cushion
+
+    def _hot_relief_ok(self) -> bool:
+        """Sıcak seride fren muafiyeti bu düşüşte geçerli mi (FUTURES_STREAK_HOT_BRAKE_MAX_PCT; backtest:
+        simulate_slots): sınır kapalıysa ya da sermaye son 24 saatin zirvesinin sınırdan az altındaysa True; daha
+        derinde sıcak seride de ek pozisyona fren uygulanır."""
+        cfg, state = self.cfg, self.state
+        if cfg.futures_streak_hot_brake_max_pct <= 0:
+            return True
+        capital = state.capital
+        peak = window_peak(state.capital_marks, self.time_fn(), DAY_BRAKE_HOURS * 3600, capital)
+        return hot_brake_relief_ok(cfg.futures_streak_hot_brake_max_pct, capital, peak)
 
     def _brake_factor(self, sig: Optional[FuturesSignal] = None) -> float:
         """24 saat freni çarpanı (FUTURES_DAY_BRAKE_PCT; kapalıysa 1): sermaye (başlangıç + gerçekleşen K/Z) son 24

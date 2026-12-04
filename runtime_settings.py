@@ -265,6 +265,9 @@ EDITABLE: Dict[str, Setting] = {
                                               "Sıcak seride derin ek pozisyonun Kâr Al'ı (fiyat %; 0 = kapalı)"),
     "FUTURES_STREAK_HOT_BRAKE": Setting("futures_streak_hot_brake", "bool",
                                         "Sıcak seride ek pozisyonlara 24 saat freni uygulanmasın"),
+    "FUTURES_STREAK_HOT_BRAKE_MAX_PCT": Setting("futures_streak_hot_brake_max_pct", "float",
+                                                "Sıcak seride fren muafiyeti yalnız son 24 saatin zirvesinden düşüş "
+                                                "bu %'nin altındayken (0 = sınır yok; 1-90)"),
     "FUTURES_STREAK_HOT_BE_PCT": Setting("futures_streak_hot_be_pct", "float",
                                          "Sıcak seride ek pozisyonun başabaş tetiği (fiyat %; 0 = kapalı)"),
     "FUTURES_BE_REENTRY_X": Setting("futures_be_reentry_x", "float",
