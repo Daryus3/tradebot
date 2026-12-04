@@ -3347,6 +3347,9 @@ Okuma:
   atlanan ilk pozisyon sayısı, tek kural tablosunda çevre satırları.
 - **Öneri:** `FUTURES_STREAK_TRADES=5`, `FUTURES_STREAK_COLD_PCT=-1`, `FUTURES_STREAK_COLD_SIZE_PCT=50`,
   `FUTURES_STREAK_HOT_PCT=0.8`, `FUTURES_STREAK_HOT_SIZE_PCT=125`, `FUTURES_FALL7_BTC_FIRST_X=1.35`.
+- ⚠️ **Rapor 46 düzeltmesi:** bu bölümdeki ve rapor 45'e kadarki seri rakamları hatalı motorla ölçüldü (sinyal
+  dakikasında kapanan, canlıda henüz bilinmeyen işlemler de sayılıyordu). Düzeltilmiş motorda soğuk taraf kazandırmıyor:
+  önerilen `FUTURES_STREAK_COLD_SIZE_PCT=100`. Bkz. "Rapor 46".
 
 #### Rapor 36 araştırması: seriyi fren ve derin ek pozisyonla birleştirmek (Kasım 2026)
 Taban: H12 (rapor 35 ayarı: seri son 5, soğuk −%1 ×0.5 / sıcak +%0.8 ×1.25 + BTC haftasında ilk pozisyon ×1.35),
@@ -3408,6 +3411,9 @@ Okuma:
   "Sıcak seri: 24 saat freni …" satırları; backtest başlığındaki 🔥 satırında sayıları, tek kural tablosunda çevre satırları.
 - **Öneri:** `FUTURES_STREAK_COLD_SIZE_PCT=25`, `FUTURES_STREAK_HOT_DEEP_SIZE_PCT=120`, `FUTURES_STREAK_HOT_DEEP_TP_PCT=8`,
   `FUTURES_STREAK_HOT_BRAKE=true`.
+- ⚠️ **Rapor 46 düzeltmesi:** soğuk taraf ve fren muafiyeti hatalı motorla seçildi. Düzeltilmiş motorda önerilen
+  `FUTURES_STREAK_COLD_SIZE_PCT=100` ve `FUTURES_STREAK_HOT_BRAKE=false`; sıcak derin ek pozisyon (120 / Kâr Al 8) hâlâ
+  kazandırıyor. Bkz. "Rapor 46".
 
 #### Rapor 37 araştırması: seri kademeleri, kapasite ve ilk pozisyon (Kasım 2026)
 Taban: H13 (rapor 36 ayarı: seri + sıcak derin ek ×1.2 / Kâr Al %8 + sıcakta ek pozisyona fren yok + soğuk ek %25),
