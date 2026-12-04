@@ -4119,6 +4119,25 @@ başlığındaki 🔥 satırında yazar, tek kural tablosunda %20 / %30 / sını
 **Doğrulanamayan:** 13x'i Binance bazı coinlerde kabul etmeyebilir (12x'te sunucuda 25 / 25 coin kabul etti); geçişten
 sonra kayıtta "ayarlanamadı" satırı aranmalı.
 
+**Rapor_8 (K + muafiyet %25, 13x): kill-switch 0 → 1.** Resmi rapor tek çekilişle (0.) hesaplanır ve bu çekiliş bu ayar
+için 10 çekilişin en kötüsü: 72 hesap ortancası +%10.488 (H20'de bu çekilişte +%11.012), %60+ 15 (13), kill-switch 1 (0).
+Tetikleyen hesap 1 Mart 2023 başlangıçlı: bahar 2023'te yarıya inmişti, 10 Haziran 2023 çöküşünde 13x'te bakiye 1.598
+USDT'ye indi (kill-switch sınırı 1.600). H20 aynı hesapta 1.687'ye inmişti (sınıra 87 USDT). Diğer 9 çekilişte
+kill-switch yok. Aynı ayar 12x'te bu hesapta 1.683'te kalıyor:
+
+| Aday | 0. çekiliş (rapor): ortanca · %60+ · kill | 10 çekiliş: ortanca (eşli) · %60+ · kill olan çekiliş |
+|---|---|---|
+| H20 | +%11.012 · 13 · 0 | +%8.919 · 12 · 0 |
+| K + muafiyet %25, 13x | +%10.718 · 15 · 1 | +%9.492 (8/10) · 10 · 1 |
+| **K + muafiyet %25, 12x** | **+%11.491 · 13 · 0** | +%9.083 (6/10, +191) · **7** · **0** |
+| K + muafiyet %25, 13x + koruma 25 / 50 | +%10.718 · 15 · 0 | +%9.371 (8/10) · 10 · 0 |
+| K + muafiyet %20, 13x · + küçültme 35 / 50 · + 40 / 40 · + koruma 30 / 40 | | 1-3 çekilişte kill |
+
+12x'teki birleşimin stresi (H20'ye göre): canlıda ölçülen dolumda +%6.992 (4/10, −122), %60+ 14 → 9; emir defteri kayması
+×1.5'te 6/10 (+107), %60+ 15.5 → 10; ×2'de 7/10 (+206), %60+ 19.5 → 11.5; bu streslerde H20'de bazı çekilişlerde
+kill-switch var, 12x'te hiç yok. Kötümser stop dolumunda alt çeyrek −%60 → −%13, kill-switch 24 → 12; 3 kat kaymada %60+
+16 → 9. **Kill-switch'ten kaçınmak isteyene öneri: aynı ayar 12x** (kâr H20 kadar, büyük düşüş ve kill-switch belirgin az).
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
