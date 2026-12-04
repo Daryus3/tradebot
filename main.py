@@ -7,6 +7,7 @@ Kullanım:
     python main.py --mode live         # GERÇEK para ile işlem (onay ister)
     python main.py --selftest          # Bağlantı ve risk kurallarını test eder
     python main.py --istatistik        # İşlem geçmişinden performans istatistikleri
+    python main.py --kaldirac-kontrol  # Vadeli: Binance kaldıraç kademeleri ile ilk pozisyon (salt okuma, 4000 USDT)
     python main.py --backtest --gun 30 # Stratejiyi geçmiş verilerle dener
     python main.py --backtest --gun 90 --tara       # Aynı veriyle farklı TP/SL/süre ayarlarını karşılaştırır
     python main.py --backtest --gun 90 --tara-giris # Aynı veriyle farklı giriş filtrelerini karşılaştırır
@@ -134,6 +135,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--cikti-klasoru", default=None,
                         help="Backtest: CSV dosyalarını ve grafiği bu klasöre yazar, Telegram'a kendisi göndermez "
                              "(Telegram'dan başlatılan backtest'ler için)")
+    parser.add_argument("--kaldirac-kontrol", action="store_true",
+                        help="Vadeli: Binance kaldıraç kademelerini okur (salt okuma, emir vermez); ayarlardaki "
+                             "kaldıraçta her coinde açılabilecek en büyük pozisyonu botun ilk pozisyonuyla karşılaştırır. "
+                             "Hesap büyüklüğü --sermaye ile (varsayılan 4000 USDT)")
     parser.add_argument("--reset-state", action="store_true", help="Kayıtlı durumu sıfırlar (kill-switch dahil)")
     parser.add_argument("--telegram-chat-id", action="store_true", help="Telegram chat ID'nizi bulmanıza yardım eder")
     parser.add_argument("--yes", action="store_true", help="Onay sorularını atlar")
@@ -181,7 +186,8 @@ def main(argv=None) -> int:
 
     register_secrets(cfg.binance_api_key, cfg.binance_api_secret, cfg.telegram_bot_token)
     # Backtest ayrı log dosyasına yazar: bot çalışırken aynı dosyayı iki süreç döndürmesin (RotatingFileHandler)
-    log = setup_logging(cfg.log_level, LOG_DIR / ("backtest.log" if args.backtest else "bot.log"))
+    log = setup_logging(cfg.log_level, LOG_DIR / ("backtest.log" if args.backtest or args.kaldirac_kontrol
+                                                  else "bot.log"))
     for note in cfg.notes:
         log.warning("⚠️ %s", note)
 
@@ -194,6 +200,9 @@ def main(argv=None) -> int:
 
     if args.istatistik:
         return show_stats(cfg)
+
+    if args.kaldirac_kontrol:
+        return leverage_check_cli(cfg, args)
 
     if args.backtest:
         return run_backtest_cli(cfg, args)
@@ -223,6 +232,24 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001 - beklenmedik çökme: systemd yeniden başlatsın
         log.exception("Bot beklenmedik şekilde durdu")
         return EXIT_CRASH
+
+
+def leverage_check_cli(cfg, args) -> int:
+    """--kaldirac-kontrol: Binance kaldıraç kademeleri ile botun ilk pozisyonu (leverage_check; salt okuma)."""
+    from config import FUTURES_MAX_LEVERAGE
+    from leverage_check import DEFAULT_CAPITAL, run_check
+    from state import StateStore
+
+    if not is_futures(cfg.strategy):
+        print("ℹ️ Kaldıraç kontrolü yalnız vadeli işlemde (STRATEGY=futures) anlamlı.")
+        return EXIT_CONFIG
+    try:
+        state = StateStore(state_path(cfg)).load()
+    except (OSError, ValueError):
+        state = None                       # Durum dosyası okunamadı: evren 24 saatlik hacimden
+    capital = args.sermaye if args.sermaye and args.sermaye > 0 else DEFAULT_CAPITAL
+    code = run_check(cfg, capital, state, out=lambda line: print(redact(line)), max_allowed=FUTURES_MAX_LEVERAGE)
+    return EXIT_OK if code == 0 else EXIT_CONFIG
 
 
 def state_path(cfg):

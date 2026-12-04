@@ -74,6 +74,7 @@ Normal durdurma, Telegram `/kapat`, ayar hatası ve kill-switch'te bot yeniden *
 |---|---|
 | `python main.py --selftest` | Ayarlar, risk kuralları, Binance, Telegram ve anlık fiyat akışını test eder |
 | `python main.py --istatistik` | Performans istatistikleri |
+| `python main.py --kaldirac-kontrol` | Vadeli: Binance kaldıraç kademeleri — ayarlardaki kaldıraçta her coinde açılabilecek en büyük pozisyon, botun 4.000 USDT'lik hesaptaki ilk pozisyonuyla karşılaştırılır (salt okuma, emir vermez; `--sermaye 10000` ile başka bakiye) |
 | `python main.py --backtest --gun 90` | Stratejiyi geçmiş verilerle dener (`--sermaye 32`, `--coin-sayisi 40`) |
 | `python main.py --backtest --gun 90 --tara` | Aynı veriyle onlarca Kâr Al / Zarar Kes / süre ayarını karşılaştırır |
 | `python main.py --backtest --gun 90 --tara-giris` | Giriş filtrelerini (piyasa rejimi, 24s düşüş, sinyal puanı, hedef alanı) karşılaştırır |
@@ -288,6 +289,14 @@ Binance **USDⓈ-M vadeli** işlemlerde (CCXT, `defaultType: future`) kaldıraç
 açık olsun (IP kısıtlaması: sunucunun IP'si). `.env`'de `STRATEGY=futures` (veya Telegram → 🧭 Strateji → Vadeli).
 Önce test modunda (`TRADING_MODE=paper`) çalıştırın: piyasa verisi gerçek, emirler sanal. Kontrol:
 `.venv/bin/python main.py --selftest` (CCXT bağlantısı, pozisyon modu, vadeli bakiye).
+
+**Kaldıraç kademeleri.** Binance her coinde pozisyon büyüdükçe izin verilen kaldıracı düşürür. Ayarlanan kaldıraca
+uymayan büyüklükteki emir reddedilir (`-2027 Exceeded the maximum allowable position at current leverage`; bot
+"Vadeli pozisyon açılamadı" yazar ve o taramada sıradaki sinyallere geçmez). Backtest bu kademeleri bilmez. Kaldıracı ya
+da sermayeyi büyütmeden önce: `.venv/bin/python main.py --kaldirac-kontrol` (API anahtarı gerekir, salt okuma). Her
+coin için ayarlanan kaldıraçta en büyük pozisyon, botun ilk pozisyonu (dalga modunda en büyüğü; derinliğe göre boy
+açıksa şu anki defterle sınırlı), ilk pozisyonun sığdığı en yüksek bakiye ve çevredeki kaldıraçlarda sığmayan coin
+sayısı yazılır.
 
 **Sermaye.** Bot yalnızca kendisine verilen sermayeyle işlem yapar: canlı modda pozisyonlar vadeli cüzdandaki serbest
 bakiyeyle açılır ama botun sermayesini (başlangıç `START_CAPITAL_USDT` + K/Z + `/sermayeekle`) aşmaz; kill-switch de

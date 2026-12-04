@@ -672,6 +672,12 @@ class FuturesExchange:
         rows.sort(key=lambda r: -r[1])
         return [r for r in rows if r[1] > 0]
 
+    def leverage_tiers(self, symbols: List[str]) -> Dict[str, List[dict]]:
+        """Binance kaldıraç kademeleri (imzalı okuma isteği, API anahtarı gerekir; leverage_check): parite → kademeler
+        [{maxLeverage, minNotional, maxNotional, ...}] (CCXT fetch_leverage_tiers biçimi)."""
+        raw = self._call("Kaldıraç kademeleri okunamadı", self.ex.fetch_leverage_tiers, [ccxt_symbol(s) for s in symbols])
+        return {s: list((raw or {}).get(ccxt_symbol(s)) or []) for s in symbols}
+
     def tickers_24h(self) -> Dict[str, dict]:
         """Tüm USDⓈ-M paritelerinin 24 saatlik özeti (tek istek): parite → {last, high, low, qv}."""
         rows = self._call("Vadeli 24 saatlik özetler alınamadı", self.ex.fapiPublicGetTicker24hr)
