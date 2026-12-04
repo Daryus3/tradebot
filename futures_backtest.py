@@ -2218,6 +2218,25 @@ def rolling_summary(p: SimParams, data: FutData, signals, windows) -> Optional[d
     return {"n": len(starts), "median": float(np.median(rets)), "dd60": int(deep), "kills": int(kills)}
 
 
+def rolling_draws(p: SimParams, data: FutData, signals, windows, base: Optional[dict] = None,
+                  seeds: int = DRAW_SEEDS) -> Optional[dict]:
+    """Her ayın 1'inde başlayan hesapların özeti (rolling_summary) `seeds` farklı mum içi başabaş çekilişiyle: raporun
+    kendi çekilişi (0.; `base` verilirse yeniden hesaplanmaz) + 1 … seeds−1. Tek çekilişte 12 ay ortancası ve
+    kill-switch sayısı ayardan bağımsız olarak da oynar (rapor 47-48: aynı ayar 0. çekilişte −%3, 10 çekilişin 8-9'unda
+    +%5-9); iki ayarı raporlar arasında bu özetle karşılaştırmak gerekir. Başabaş payı kapalıysa (çekiliş yok) None."""
+    if seeds <= 1 or not (p.be_enabled and p.be_intrabar) or p.be_force is not None:
+        return None
+    rolls = [base if base is not None else rolling_summary(p, data, signals, windows)]
+    for seed in range(1, seeds):
+        rolls.append(rolling_summary(replace(p, be_seed=seed), data, signals, windows))
+    if any(r is None for r in rolls):
+        return None
+    med = [r["median"] for r in rolls]
+    return {"n": rolls[0]["n"], "draws": len(rolls), "median": float(np.median(med)), "lo": min(med), "hi": max(med),
+            "dd60": float(np.median([r["dd60"] for r in rolls])), "kills": int(sum(r["kills"] for r in rolls)),
+            "kill_draws": sum(1 for r in rolls if r["kills"])}
+
+
 def leverage_table(cfg, data: FutData, signals, windows,
                    progress: Optional[Callable[[str], None]] = None) -> List[LevRow]:
     """Kaldıraç duyarlılığı: 2x-10x ve ayardaki kaldıraç, aynı sinyaller ve çıkışlarla; her satırda A / B ve her ayın
@@ -4843,7 +4862,8 @@ def half_year_lines(res: FutResult, start_capital: float, start_ms: int, end_ms:
     return L
 
 
-def summary_lines(p: SimParams, res: FutResult, ev: Evaluation, levs, live: Optional[List[str]], days: float) -> List[str]:
+def summary_lines(p: SimParams, res: FutResult, ev: Evaluation, levs, live: Optional[List[str]], days: float,
+                  roll_draws: Optional[dict] = None) -> List[str]:
     """Raporun başındaki özet: A'nın sonucu, her ayın 1'inde başlayan hesaplar (kaldıraç tablosundaki şimdiki satır),
     stratejinin işlem başı gücü ve çıkış dağılımı, canlı giriş maliyeti (ölçüldüyse)."""
     L = ["📋 ÖZET"]
@@ -4857,6 +4877,13 @@ def summary_lines(p: SimParams, res: FutResult, ev: Evaluation, levs, live: Opti
     if roll:
         L.append(f"  Her ayın 1'inde başlayan {roll['n']} hesap (12 ay, kill-switch uygulanır): ortanca "
                  f"{_pct(roll['median'])} | %60'ı aşan düşüş {roll['dd60']} | kill-switch {roll['kills']}")
+        if roll_draws:
+            kills = (f"{roll_draws['kill_draws']} çekilişte ({roll_draws['kills']} hesap)" if roll_draws["kills"]
+                     else "hiçbirinde yok")
+            L.append(f"  🎲 Aynı {roll_draws['n']} hesap {roll_draws['draws']} çekilişte (mum içi başabaş; ayarları "
+                     f"raporlar arasında bu satırla karşılaştırın): ortanca {_pct(roll_draws['median'])} (çekilişler "
+                     f"{_pct(roll_draws['lo'])} … {_pct(roll_draws['hi'])}) | %60'ı aşan düşüş ortanca "
+                     f"{roll_draws['dd60']:g} | kill-switch {kills}")
     fixed = ev.trades
     if fixed:
         n = len(fixed)
@@ -4895,7 +4922,7 @@ def sl_streak_line(p: SimParams, trades: Sequence[FutTrade]) -> str:
 
 def format_report(cfg, data: FutData, ev: Evaluation, funnel: Funnel, levs=None, grid=None, variants=None,
                   live: Optional[List[str]] = None, draws: Optional[Sequence[float]] = None,
-                  risk: Optional[dict] = None) -> str:
+                  risk: Optional[dict] = None, roll_draws: Optional[dict] = None) -> str:
     res = ev.chained
     p = res.params
     st = stats_of(res)
@@ -5050,7 +5077,7 @@ def format_report(cfg, data: FutData, ev: Evaluation, funnel: Funnel, levs=None,
     else:
         L.append("Taktik: 4'lü onay (likidasyon + hacim + RSI uyumsuzluğu + BTC 1 saatlik trendi)")
     L.append("")
-    L.extend(summary_lines(p, res, ev, levs, live, days))
+    L.extend(summary_lines(p, res, ev, levs, live, days, roll_draws))
     per_month = funnel.signals / max(days / 30.4, 1e-9)
     if crash:
         L.append("🔎 Sinyal hunisi (aktif dönemdeki 5 dk mumlar):")
@@ -5659,8 +5686,14 @@ def run_cli(cfg, days: Optional[int], end_ms: Optional[int], out_dir: Path, char
         progress("🧯 Kaldıraç riski hesaplanıyor (yıl içi dipler, her ay başlayan hesaplar, kill-switch)...")
         risk = leverage_risk(cfg, data, signals, windows, ev.trades)
     draws = draw_spread(params_from_cfg(cfg), data, signals, windows) if sensitivity else []
+    roll_draws = None
+    base_roll = next((r.roll for r in (levs or []) if r.lev == int(cfg.futures_leverage) and r.roll), None)
+    if sensitivity and base_roll:
+        progress(f"🎲 Her ayın 1'inde başlayan hesaplar {DRAW_SEEDS} çekilişte hesaplanıyor...")
+        roll_draws = rolling_draws(params_from_cfg(cfg), data, signals, windows, base=base_roll)
     report = format_report(cfg, data, ev, funnel, levs, grid, variants, live=live_comparison(cfg, data, ev.chained.trades),
-                           **({"draws": draws} if draws else {}), **({"risk": risk} if risk else {}))
+                           **({"draws": draws} if draws else {}), **({"risk": risk} if risk else {}),
+                           **({"roll_draws": roll_draws} if roll_draws else {}))
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     try:
         csv_path = save_trades_csv(ev.trades, out_dir / f"vadeli_islemler_{stamp}.csv")
