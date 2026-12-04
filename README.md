@@ -3947,6 +3947,107 @@ saniyelik işlem verisi olan 300 coin-gündeki 1.365 girişten (H19, sabit tutar
   modeline dayanıyor. Canlıdaki +%0.067 (11 giriş; varsayım +%0.04) da çoğunlukla fark / kayma, kapanıştan sonraki sıçrama
   değil. Eklenmedi.
 
+#### Rapor 46 araştırması: seri kuralında geleceğe bakma düzeltildi, ayarlar yeniden seçildi (Aralık 2026)
+Taban: H19 (sunucudaki rapor_6 bu ayarla), **4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71 hesap. "%60+" = 12 ay
+içinde %60'ı aşan düşüş yaşayan hesap sayısı (71 hesapta, çekiliş ortancası); "eşli" = aynı çekilişte tabana göre daha
+iyi olan çekiliş sayısı (fark ortancası).
+
+**Hata.** Seri kuralları (`FUTURES_STREAK_*`) son 5 kapanan işlemin ortalamasına bakar. Backtest motoru bu ortalamaya
+sinyal dakikasında kapanan işlemleri de katıyordu ("çıkış ≤ sinyal anı"). Çıkış zamanı çıkış mumunun açılışıdır, yani
+bu işlemler sinyal anında henüz kapanmamıştı. İşlemlerin %31'i giriş dakikasında kapanıyor. Çöküş dakikasında aynı anda
+açılan pozisyonların ilk dakikadaki sonucu, aynı dakikanın sonraki ek pozisyonlarının boyunu belirliyordu: ek
+pozisyonların %28'inde seri durumu (soğuk / orta / sıcak) bu yüzden farklıydı. Canlı bot bu hatayı yapmadı, yalnız
+gerçekten kapanmış işlemleri sayıyor. Yani **canlıdaki risk raporların gösterdiğinden yüksekti.** Rapor 45'teki coin
+sicili tuzağının aynısı; o ders resmi kurala uygulanmamıştı.
+
+**Düzeltme.** Motor artık yalnız sinyalden önce kapanan işlemleri sayıyor ("çıkış < sinyal anı", `streak_avg_at`;
+`tests/test_futures_streak.py`). Canlı botta değişiklik yok. Sunucudaki rapor bu sürümle daha düşük çıkar; fark
+hatadan geliyor, botun davranışından değil. Rapor 35-45'teki seri rakamları eski motorla ölçüldü.
+
+| H19 | 12 ay ortanca | %60+ | Alt çeyrek |
+|---|---|---|---|
+| Eski motor (rapor_6'daki gibi) | +%9.450 | 3 | +%4.632 |
+| Düzeltilmiş motor | +%7.483 | 16.5 | +%3.181 |
+| Düzeltilmiş motor, canlıda ölçülen dolum | +%5.834 | 17.5 | +%2.376 |
+| Seri kuralları kapalı (düzeltilmiş) | +%6.287 | 11 | +%2.356 |
+
+**Seri kuralının parçaları (düzeltilmiş motor, H19'a göre).** Soğuk taraf artık kazandırmıyor; sıcak taraf (ek boy, derin
+ek, başabaş) kazandırıyor; sıcak seride fren muafiyeti büyük düşüşü ikiye katlıyor.
+
+| Değişiklik | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek |
+|---|---|---|---|---|---|
+| H19 (düzeltilmiş) | +%7.483 | 16.5 | +%3.181 | – | – |
+| Soğuk taraf kapalı | +%7.477 | 16 | +%3.945 | 4/10 (−43) | 9/10 (+774) |
+| Sıcak fren muafiyeti kapalı | +%6.945 | 8.5 | +%2.657 | 0/10 (−515) | 2/10 (−655) |
+| Sıcak başabaş kapalı | +%7.103 | 17.5 | +%3.184 | 2/10 (−582) | 5/10 (+2) |
+| Sıcak derin ek kapalı | +%6.941 | 15 | +%2.730 | 1/10 (−826) | 3/10 (−152) |
+| Sıcak ek boyu %100 | +%7.164 | 15.5 | +%3.226 | 2/10 (−295) | 5/10 (+15) |
+| Soğuk −2 / %25 · −0.5 / %50 · son 3 işlem | +%7.329 · +%7.473 · +%6.874 | 17 · 16.5 · 20.5 | | 4 · 2 · 1/10 | |
+| Kaldıraç 9x · 8x | +%6.236 · +%5.254 | 14 · 10 | | 0/10 (−1.164 · −2.382) | |
+| 5 pozisyon | +%7.990 | 17.5 | +%3.064 | 7/10 (+476) | 4/10 (−198) |
+| 24 saat freni %10 / %25 · %7 / %35 | +%7.095 · +%7.245 | 17.5 · 16.5 | | 4 · 2/10 | 0 · 7/10 |
+| Düşüşte küçültme 30 / 60 · 40 / 50 | +%6.478 · +%7.049 | 9 · 11.5 | | 1 · 1/10 | |
+
+**Canlıda bilinebilen yeni "soğuk dalga" ölçüleri (yeni fikirler, hepsi elendi).** Hatalı motordaki kazanç aynı
+dakikanın sonuçlarından geliyordu; bunların canlıda bilinebilen vekilleri denendi:
+
+| Fikir | Sonuç | Karar |
+|---|---|---|
+| Açık pozisyonların anlık K/Z'si (sinyalden önce açılmış olanlar; ortalama < −%2 / −%3 ya da en kötüsü < −%4 → ek ×0.5; ortalama ≥ +%1 → ek ×1.25) | 0-7/10, fark −236 … +62; %60+ değişmedi | Gürültü |
+| Ek pozisyonu 1 dk ertele (aynı dakikada açılanların ilk dakikası görülsün) | 0/10 −2.878, %60+ 16.5 → 25 | Çok kötü: sıçrama çoğunlukla ilk dakikada |
+| Aynı dakikada en fazla 4 pozisyon | 1/10 −403, %60+ 13.5 | Kötü |
+| Aynı dakikadaki sinyal sayısı < 12 → ek ×0.5 · ≥ 12 → ek ×1.25 | 4/10 −193 · 9/10 +231 ama %60+ 21 | Kaldıraçtan pahalı risk |
+| Ek pozisyon kapısı 10 / 12 coin | 2-3/10 | Kötü |
+| Son 15 dk'da kapanan işlemler < −%1 → ek ×0.25 ("dalga soğuğu") | 0/10 −1.256, %60+ 5 | Riski azaltıyor, pahalı |
+| Son 60 dk'nın zirvesinden %5 düşüş → ek ×0.5 ("kısa fren") | 2/10 −1.061, %60+ 1 | Riski azaltıyor, pahalı |
+
+**Birleşimler.** A = soğuk taraf kapalı + sıcak fren muafiyeti kapalı. Düşüşte küçültme (`FUTURES_DD_SCALE_*`: sermaye
+zirvesinin %40 altında yeni pozisyonlar %50 boy) düzeltilmiş motorda en ucuz risk freni; açtığı risk payı kaldıraçla kâra
+çevriliyor:
+
+| Aday | 12 ay ortanca | %60+ | Alt çeyrek | Eşli: ortanca | Eşli: alt çeyrek |
+|---|---|---|---|---|---|
+| H19 (düzeltilmiş) | +%7.483 | 16.5 | +%3.181 | – | – |
+| A | +%7.238 | 9 | +%3.225 | 2/10 (−216) | 4/10 (−102) |
+| A + küçültme 40 / 50 | +%6.712 | 1 | +%2.309 | 1/10 (−895) | 2/10 (−1.026) |
+| A + küçültme 40 / 50 + 11x | +%7.391 | 4.5 | +%2.578 | 3/10 (−140) | 2/10 (−748) |
+| A + küçültme 40 / 50 + 12x | +%8.345 | 7.5 | +%2.737 | 8/10 (+655) | 4/10 (−119) |
+| A + küçültme 40 / 50 + 13x · 14x | +%8.253 · +%8.473 | 13.5 · 21 | | 7 · 9/10 | 3 · 4/10 |
+| **Güvenli:** A + küçültme 40 / 50 + 12x + fren %7 | +%8.499 | **6** | +%2.981 | 8/10 (+575) | 5/10 (−242) |
+| Soğuk kapalı + küçültme 40 / 50 + 12x | +%8.896 | 15 | +%3.497 | 10/10 (+1.494) | 5/10 (−18) |
+| **Dengeli:** soğuk kapalı + küçültme 40 / 50 + 12x + fren %7 | **+%8.919** | 12 | **+%3.899** | **10/10 (+1.587)** | **7/10 (+558)** |
+| Soğuk kapalı + küçültme 30 / 50 + 12x · 30 / 50 + 13x | +%8.242 · +%8.958 | 11.5 · 16 | | 9 · 10/10 | 5 · 5/10 |
+| A + küçültme 40 / 50 + 12x + fren %7 / %50 | +%8.480 | 22 | | 9/10 | |
+
+"Fren %7" = 24 saat freni %7 / %35 (şimdiki %10 / %35). Fren boyunu %35'ten %50'ye çıkarmak büyük düşüşü 6'dan 22'ye
+çıkarıyor; kaldıraç 12x'ten 13-14x'e çıkınca da büyük düşüş hızla artıyor.
+
+**Stres testleri** (eşli: aynı stresteki H19'a göre; sert stresler 0. çekilişte, kill-switch açık):
+
+| Stres | H19 | Güvenli | Dengeli |
+|---|---|---|---|
+| Canlıda ölçülen dolum: ortanca (eşli) | +%5.834 | +%5.724 (7/10, +123) | **+%7.306 (10/10, +1.376)** |
+| … %60+ · alt çeyrek | 17.5 · +%2.376 | **6** · +%1.929 | 14 · +%2.700 |
+| Emir defteri kayması ×1.5: ortanca (eşli) | +%5.857 | +%6.332 (8/10, +707) | **+%7.317 (10/10, +1.316)** |
+| … %60+ · alt çeyrek | 18 · +%2.502 | **6** · +%2.440 | 15.5 · +%3.119 |
+| Kayma ×2: ortanca (eşli) | +%4.972 | +%5.181 (7/10, +301) | **+%5.780 (10/10, +1.138)** |
+| … %60+ · alt çeyrek | 21 · +%2.249 | **10** · +%1.879 | 19.5 · +%2.234 |
+| Kötümser stop: ortanca · zararda · kill-switch | +%30 · 35 · 29 | **+%171 · 23 · 13** | +%40 · 32 · 24 |
+| 3 kat kayma: ortanca · %60+ | +%5.840 · 21 | +%6.128 · **4** | **+%6.994** · 16 |
+| Canlı dolum + 3 kat kayma: ortanca · %60+ | +%5.324 · 32 | +%6.087 · **9** | **+%6.871** · 21 |
+
+Dengeli her streste H19'dan kârlı (10/10) ve büyük düşüşü biraz azaltıyor; güvenli büyük düşüşü üçte bire indiriyor, en
+kötü stop dolumunda kill-switch'i yarıya indiriyor, kârı H19 kadar ya da biraz fazla. Resmi motor iki adayda da araştırma
+motoruyla birebir aynı sonucu veriyor (2 çekiliş, tam dönem).
+
+**Öneri (H20 = dengeli):** `FUTURES_STREAK_COLD_SIZE_PCT=100`, `FUTURES_DD_SCALE_PCT=40`, `FUTURES_DD_SCALE_SIZE_PCT=50`,
+`FUTURES_LEVERAGE=12`, `FUTURES_DAY_BRAKE_PCT=7` (diğerleri H19 gibi). Büyük düşüşü daha da azaltmak isteyenler için ek
+olarak `FUTURES_STREAK_HOT_BRAKE=false` (güvenli). Telegram: 24 saat freni sayfasına %7 seçeneği eklendi.
+
+**Doğrulanamayan:** Binance'te bazı coinlerin üst kaldıracı (ya da o pozisyon büyüklüğündeki kaldıraç sınırı) 12x'in
+altında olabilir. Backtest bunu bilmiyor; canlı bot o coinde kaldıracı ayarlayamaz ve girişi yapamaz (kayıtta
+"önceden ayarlanamadı" / "kaldıraç 12x yapılamadı"). Çoksa 10x'e dönülmeli; o zaman kazancın çoğu gider.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
