@@ -4395,9 +4395,12 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
     if last_u is not None:
         bt = [c for c in (data.segments[-1].coins if data.segments else ())]
         missing = [c for c in bt if c not in last_u]
+        extra = [c for c in last_u if c not in bt]
         L.append(f"  Canlı evren (son kayıt): {len(last_u)} coin | backtest evreni: {len(bt)} coin"
                  + (f" | backtestte olup canlıda olmayan: {', '.join(missing[:12])}" + (" …" if len(missing) > 12 else "")
-                    if missing else ""))
+                    if missing else "")
+                 + (f" | canlıda olup backtestte olmayan: {', '.join(extra[:12])}" + (" …" if len(extra) > 12 else "")
+                    if extra and bt else ""))
     # Zamanlama, anlık tarama doğrulaması ve hesap modu satırları kaydın TAMAMINDAN: backtest verisi bitmiş günde kalır,
     # kayıt ise şu ana kadar sürer; güncellemeden / ayar değişikliğinden sonraki saatler de aynı gün raporda görünür
     full = read_scan_log(path, data.start_ms, 2 ** 62)
@@ -4426,7 +4429,7 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
         if others:
             L.append("  Kaçanların nedeni: " + ", ".join(f"{k}: {v}" for k, v in others))
     if sized:
-        L.extend(live_sized_lines(sized, journal, by_t, when, limit))
+        L.extend(live_sized_lines(sized, journal, by_t, when, limit, universe=lambda ms: _coins_at(data, ms)))
     return L
 
 
@@ -4541,9 +4544,19 @@ def live_sized_run(cfg, data: FutData, signals: Sequence[FutSignal], windows, pa
             "live": live_trades_between(futures_trades_path(path.parent, mode_key), first, last)}
 
 
-def live_sized_lines(sized: dict, journal: Sequence[dict], by_t: Dict[int, dict], when, limit: int) -> List[str]:
+def _coins_at(data: FutData, ms: int) -> Optional[Sequence[str]]:
+    """O anki backtest evreni (dönemin segmenti); segment yoksa None (bilinmiyor)."""
+    for seg in data.segments:
+        if seg.start_ms <= ms < seg.end_ms:
+            return seg.coins
+    return data.segments[-1].coins if data.segments and ms >= data.segments[-1].end_ms else None
+
+
+def live_sized_lines(sized: dict, journal: Sequence[dict], by_t: Dict[int, dict], when, limit: int,
+                     universe: Optional[Callable[[int], Optional[Sequence[str]]]] = None) -> List[str]:
     """Canlı hesap büyüklüğündeki backtestin işlemleri canlı kayıtla: backtest açtı / canlı açtı mı, canlı açtı /
-    backtest açmadı ve iki tarafın aralıktaki sonucu."""
+    backtest açmadı ve iki tarafın aralıktaki sonucu. `universe(ms)` o anki backtest evreni: canlının açıp backtestin
+    açmadığı coin backtest evreninde yoksa ayrıca yazılır."""
     trades = [tr for tr in sized["trades"] if sized["first"] <= tr.entry_ms <= sized["last"]]
     cap = f"{sized['capital']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     L = [f"  👤 Canlı hesap büyüklüğünde backtest (kayıt başındaki gerçekleşen bakiye {cap} USDT ile başlayan hesap, "
@@ -4571,6 +4584,11 @@ def live_sized_lines(sized: dict, journal: Sequence[dict], by_t: Dict[int, dict]
         shown = ", ".join(f"{when(t)} {b}" for t, b in extra[:limit])
         L.append(f"  Canlıda açılıp bu backtestte açılmayan: {len(extra)} ({shown}"
                  + (f" … {len(extra) - limit} daha" if len(extra) > limit else "") + ")")
+        outside = sorted({b for t, b in extra
+                          if universe is not None and universe(t) is not None and b not in universe(t)})
+        if outside:
+            L.append(f"  Bunlardan {', '.join(outside)} o sırada backtest evreninde yoktu (backtest evreni ay başındaki "
+                     f"hacim sıralamasıyla kurulur, canlı evren her gün yenilenir); backtest bu coinde işlem açamazdı.")
     elif opened:
         L.append("  Canlının açtığı her pozisyonu bu backtest de açtı.")
     return L

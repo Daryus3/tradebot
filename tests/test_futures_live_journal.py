@@ -367,3 +367,22 @@ def test_report_notes_days_filled_from_the_api(fcfg):
     data.archive = type("A", (), {"rest_days": {"2026-12-04", "2026-12-03"}})()
     note = fb.archive_rest_note(data)
     assert "(03.12.2026, 04.12.2026) Binance API'sinden alındı" in note
+
+
+def test_live_only_coin_outside_backtest_universe_is_explained(fcfg, tmp_path, monkeypatch):
+    t0 = BASE_MS
+    path = _sized_files(tmp_path, t0)                                   # Canlı evren BTC, ETH, SOL; SOL canlıda açıldı
+    seg = [fb.Segment(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, ("BTC", "ETH"))]   # Backtest evreninde SOL yok
+    data = fb.FutData(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, seg, {}, ((), (), ()), (None, None), {}, None, "5m")
+
+    def fake_sim(p, d, sigs, win, kill_switch=False, start_ms=None, end_ms=None):
+        return fb.FutResult(p, [_trade("ETHUSDT", t0)], [(t0, p.start_capital)], fb.Counter(), start_ms, end_ms)
+    monkeypatch.setattr(fb, "simulate", fake_sim)
+    sized = fb.live_sized_run(fcfg, data, [], {}, path=path)
+    text = "\n".join(fb.live_comparison(fcfg, data, [], path=path, sized=sized))
+    assert "backtest evreni: 2 coin | canlıda olup backtestte olmayan: SOL" in text
+    assert "Canlıda açılıp bu backtestte açılmayan: 1 (" in text
+    assert "Bunlardan SOL o sırada backtest evreninde yoktu" in text
+    inside = replace(data, segments=[fb.Segment(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, ("BTC", "ETH", "SOL"))])
+    text = "\n".join(fb.live_comparison(fcfg, inside, [], path=path, sized=sized))
+    assert "evreninde yoktu" not in text and "canlıda olup backtestte olmayan" not in text

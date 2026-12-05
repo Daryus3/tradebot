@@ -407,7 +407,9 @@ başlar; ayarlar aynı, kill-switch açık. Gösterdikleri:
 
 - aralıktaki işlem sayısı ve toplam kâr/zarar, yanında canlı botunki (`data/trades_futures_<mod>.csv`);
 - işlemlerinden hangilerini canlının da açtığı, açmadıysa nedeni;
-- canlıda açılıp bu backtestte açılmayan pozisyonlar.
+- canlıda açılıp bu backtestte açılmayan pozisyonlar. Coin o sırada backtest evreninde yoksa ayrıca yazılır: backtest
+  evreni ay başındaki hacim sıralamasıyla kurulur, canlı evren her gün yenilenir. Evren satırı da iki yönü gösterir
+  ("backtestte olup canlıda olmayan", "canlıda olup backtestte olmayan").
 
 Kayıt başındaki açık pozisyonlar ve son işlemlerin serisi bilinmediği için hesap sıfırdan başlar; ilk saatlerde küçük farklar
 olabilir. Bakiye kaydı yoksa bu kısım çıkmaz. Karşılaştırma, backtest verisinin gerçekte bittiği yerde (BTC'nin son
@@ -4454,6 +4456,17 @@ Kanıtlar:
 - BTC haftası kuralı da bunlara izin veriyor: BTC 7 günde −%12,8, ilk pozisyon için en az 1,35 kat gerekiyor.
 
 Yani veri olsaydı backtest de büyük olasılıkla girerdi. Düzeltme için bkz. "Son günün verisi".
+
+**Doğrulandı (5 Aralık 14:22, 7 günlük rapor, 4 Aralık verisiyle):**
+
+- Canlı büyüklükteki hesap 01:48'deki 6 pozisyonun hepsini açtı.
+- Aralıktaki sonuç: backtest 58 işlem, −702,75 USDT; canlı bot 46 işlem, −712,82 USDT. Canlı bot backtestle aynı davrandı;
+  kayıp stratejinin kendi kaybı. Aynı dakikada açılan 6 pozisyon bir dakika sonra zarar kese gitti.
+- Yalnız canlıda açılan 4 işlemin hepsi ARB. Büyük olasılıkla ARB o sırada backtest evreninde yoktu; rapor artık bunu
+  ayrıca yazıyor.
+- Bu haftanın tek kural tablosunda 5 dk tarama +%77, dakikalık tarama −%41. Farkın büyük kısmı o tek dakikadan
+  geliyor (dakikalık tarama son düşüş ayağından önce girdi, 5 dk tarama dipten sonra). Tam dönemde dakikalık tarama +%246.036, 5 dk tarama +%103.354 (rapor_14);
+  ayar değişmedi.
 
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
