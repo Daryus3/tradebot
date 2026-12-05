@@ -355,6 +355,16 @@ Süre: Tüm dönem). Veri Binance'in herkese açık arşivinden indirilir. Rapor
 yeniden başlama, (C) sabit pozisyonla stratejinin kendisi; yıllara göre kazanma oranı, maks. düşüş, kayıp serisi,
 likidasyon riski, kaldıraç / TP-SL duyarlılığı, tek kural değişince; grafik Telegram'a gelir.
 
+**Son günün verisi.** Arşiv bitmiş bir günün dosyasını ertesi gün yayımlar, bazen öğleden sonra. Örnek: 5 Aralık
+sabahki raporlarda 4 Aralık yoktu, o gecenin çöküşü backtestte hiç görünmedi. Böyle bir gün artık aynı mumlarla Binance'in
+herkese açık API'sinden (`/fapi/v1/klines`) tamamlanır:
+
+- Yalnız son 3 gün için yapılır; istekler yavaşlatılmıştır (en fazla ~600 ağırlık / dk, canlı botun payı korunur).
+- API'den gelen gün önbelleğe ayrı dosya olarak yazılır; arşiv yayımlayınca onun dosyası kullanılır.
+- Rapor sonunda hangi günlerin API'den alındığı yazar.
+- Veri yine de eksik kalırsa rapor başında "⚠️ Veri ... bitiyor" uyarısı çıkar; canlı bot karşılaştırması verinin bittiği
+  yerde kesilir.
+
 #### Daha çok coin, izleyen stop, başabaş (Kasım 2026 araştırması)
 Aynı kurallar (2x, Kâr Al %6, Zarar Kes %4, başabaş +1.5 → +0.3, 30 dk, 30 USDT), Binance arşivindeki **913 USDT
 süresiz paritesinin tamamı** (sonradan kaldırılanlar dahil; stabil coin, endeks ve 2026'da açılan hisse / emtia
@@ -400,7 +410,9 @@ başlar; ayarlar aynı, kill-switch açık. Gösterdikleri:
 - canlıda açılıp bu backtestte açılmayan pozisyonlar.
 
 Kayıt başındaki açık pozisyonlar ve son işlemlerin serisi bilinmediği için hesap sıfırdan başlar; ilk saatlerde küçük farklar
-olabilir. Bakiye kaydı yoksa bu kısım çıkmaz.
+olabilir. Bakiye kaydı yoksa bu kısım çıkmaz. Karşılaştırma, backtest verisinin gerçekte bittiği yerde (BTC'nin son
+mumu) kesilir. Son günün mumları alınamadıysa bölüm bunu "⚠️ Backtest verisi ... bitiyor" satırıyla yazar; o saatlerde
+"canlıda açılıp backtestte açılmayan" pozisyon listelenmez (bkz. "Son günün verisi").
 
 - **İzleyen stop** (`FUTURES_TRAILING`, varsayılan kapalı; fiyat +`FUTURES_TRAILING_ACT_PCT` gidince zarar kes en iyi
   fiyatın `FUTURES_TRAILING_GAP_PCT` gerisine çekilir, Binance'teki stop emri de taşınır): seçim döneminde çoğu ayarda
@@ -4427,11 +4439,21 @@ her bakiyede açık olsa: eşli 5/10 (+6, ortalama −87), alt çeyrek 3/10, %60
 
 Değişmedi: fonlama kuralı 5.000 USDT altında açılmıyor.
 
-**Canlı karşılaştırma notu (5 Aralık 01:48).** Raporun canlı bot karşılaştırması A hesabıyla yapılıyor. A, 2020'de
-açılan ve bugün milyonlarca USDT'ye büyümüş tek hesap; büyük hesap kurallarıyla çalışıyor. Bu yüzden 5.000 USDT altındaki
-canlı hesabın girdiği zayıf sinyallere girmeyebiliyor. O gece canlı bot 6 pozisyon açtı, A hiç açmadı; karşılaştırma
-tablosu yalnız A'nın işlemlerini listelediği için bu fark raporda görünmüyordu. Rapor artık canlı hesap büyüklüğünde ayrı
-bir backtest hesabını da gösteriyor (bkz. "Canlı bot karşılaştırması"); bu tür farklar orada görünür.
+**Canlı karşılaştırma notu (5 Aralık 01:48).** O gece canlı bot 6 pozisyon açtı, A hiç açmadı. İlk tahmin A'nın büyük
+hesap kurallarıydı (A milyonlarca USDT'ye büyümüş tek hesap); **yanlış çıktı.** Rapor artık canlı hesap büyüklüğünde ayrı
+bir backtest hesabı da gösteriyor (bkz. "Canlı bot karşılaştırması"). rapor_14'te bu hesap (1.623 USDT) da o gece hiç
+işlem açmadı.
+
+Asıl neden: 5 Aralık sabahki raporlarda 4 Aralık verisi hiç yoktu. Binance arşivi o günün dosyasını henüz yayımlamamıştı.
+Kanıtlar:
+
+- Her sinyale giren C hesabının işlem sayısı 4 Aralık raporunda da 5 Aralık raporlarında da 7.131; çöküş gününden tek
+  işlem eklenmemiş.
+- Spot fiyatlarıyla yeniden hesap: 01:48 kapanışında FIL, WLD, AAVE, DOT, LTC ve PEPE çöküş kuralını eşiğin 1,46-1,59
+  katıyla geçiyor.
+- BTC haftası kuralı da bunlara izin veriyor: BTC 7 günde −%12,8, ilk pozisyon için en az 1,35 kat gerekiyor.
+
+Yani veri olsaydı backtest de büyük olasılıkla girerdi. Düzeltme için bkz. "Son günün verisi".
 
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin

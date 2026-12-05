@@ -9,10 +9,15 @@ internetsiz ve hızlıdır. Arşiv Ocak 2020'de başlar (BTCUSDT vadeli Eylül 2
 Her mum: açılış zamanı (ms), açılış / en yüksek / en düşük / kapanış fiyatı, hacim (coin), USDT hacmi,
 işlem sayısı ve "taker buy" hacmi (piyasa emriyle ALAN tarafın hacmi). Satan taraf = hacim - taker buy:
 likidasyonlar piyasa emriyle kapatıldığı için zorla satış dalgaları burada görünür.
+
+Arşiv bitmiş bir günün dosyasını ertesi gün, bazen öğleden sonra yayımlar. Henüz yayımlanmamış bitmiş gün aynı mumlarla
+Binance'in herkese açık API'sinden (/fapi/v1/klines) tamamlanır (yavaşlatılmış; arşiv yayımlayınca onun dosyası kullanılır).
 """
 from __future__ import annotations
 
 import io
+import json
+import logging
 import os
 import threading
 import time
@@ -32,6 +37,29 @@ FIRST_MONTH = (2020, 1)                     # Arşivdeki ilk aylık dosya
 MISSING_GRACE_DAYS = 7                      # Biteli bu kadar gün olmuş bir ayın dosyası yoksa coin o ay işlemde değildir
 DAY_MS = 86_400_000
 INTERVAL_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": DAY_MS}
+REST_URL = "https://fapi.binance.com"       # Arşivde henüz olmayan bitmiş gün: aynı mumlar Binance'in API'sinden
+REST_LIMIT = 1500                           # /fapi/v1/klines tek istekte en fazla mum
+REST_SEC_PER_WEIGHT = 0.1                   # İstek ağırlığı başına bekleme: en fazla ~600 ağırlık / dk (Binance sınırı
+                                            # 2.400 / dk; canlı bot aynı IP'yi kullanır, onun payı korunur)
+REST_MAX_DAYS = 3                           # Yalnız son bu kadar günün eksik dosyası API'den (arşiv gecikmesi ~1 gün;
+                                            # daha eski gün arşivde yoksa parite o gün işlem görmüyordu)
+
+log = logging.getLogger(__name__)
+
+
+def rest_weight(limit: int) -> int:
+    """Binance /fapi/v1/klines isteğinin ağırlığı (limit parametresine göre)."""
+    return 1 if limit < 100 else 2 if limit < 500 else 5 if limit <= 1000 else 10
+
+
+def rest_rows(rows) -> Dict[str, np.ndarray]:
+    """/fapi/v1/klines yanıtı (liste listesi; arşiv CSV'siyle aynı sütunlar) → sütun dizileri."""
+    if not rows:
+        return empty()
+    data = np.array([[float(r[i]) for i in _USECOLS] for r in rows], dtype=np.float64)
+    out = {k: data[:, i].copy() for i, k in enumerate(FIELDS)}
+    out["t"] = np.array([int(r[0]) for r in rows], dtype=np.int64)
+    return out
 
 
 def _utc(ms: int) -> datetime:
@@ -216,13 +244,22 @@ class FuturesArchive:
     """data.binance.vision'dan vadeli mum indirir ve önbelleğe yazar."""
 
     def __init__(self, cache_dir, base_url: str = DEFAULT_DATA_URL, session: Optional[requests.Session] = None,
-                 workers: int = 8, now_fn=time.time, timeout: float = 30.0):
+                 workers: int = 8, now_fn=time.time, timeout: float = 30.0, rest_url: Optional[str] = None):
         self.cache_dir = Path(cache_dir)
         self.base_url = base_url.rstrip("/")
         self.session = session or requests.Session()
         self.workers = max(1, workers)
         self.now_fn = now_fn
         self.timeout = timeout
+        # Yayımlanmamış bitmiş günler için API (verilmezse yalnız Binance'in kendi arşiviyle; "" = kapalı)
+        self.rest_url = (rest_url if rest_url is not None
+                         else REST_URL if self.base_url == DEFAULT_DATA_URL else "").rstrip("/")
+        self.rest_pace = REST_SEC_PER_WEIGHT
+        self.rest_days: set = set()          # API'den tamamlanan günler (rapor notu için): {"2026-12-04", ...}
+        self._rest_lock = threading.Lock()
+        self._rest_next = 0.0
+        self._rest_off = False
+        self._rest_seen: Dict[Tuple[str, str, str], Dict[str, np.ndarray]] = {}   # Eksik / yarım sonuçlar (bu çalıştırma)
 
     # ---------------------------------------------------------------- dosya
     def _get(self, url: str) -> Optional[bytes]:
@@ -283,7 +320,86 @@ class FuturesArchive:
         name = f"{symbol}-{interval}-{day:%Y-%m-%d}"
         url = f"{self.base_url}/data/futures/um/daily/klines/{symbol}/{interval}/{name}.zip"
         settled = self.now_fn() - (day.timestamp() + 86400) > MISSING_GRACE_DAYS * 86400
-        return self._cached(self.cache_dir / symbol / interval / "daily" / f"{name}.npz", url, settled)
+        path = self.cache_dir / symbol / interval / "daily" / f"{name}.npz"
+        arrs = self._cached(path, url, settled)
+        rest = path.with_name(f"{name}.rest.npz")
+        if len(arrs["t"]):
+            if rest.exists():                    # Arşiv yayımladı: API'den alınan geçici kopya silinir
+                rest.unlink(missing_ok=True)
+            return arrs
+        if rest.exists():                        # API'den alınmış gün (arşiv hiç yayımlamasa da kullanılır)
+            with np.load(rest) as data:
+                self.rest_days.add(f"{day:%Y-%m-%d}")
+                return {k: data[k] for k in FIELDS}
+        if settled or self.now_fn() - (day.timestamp() + 86400) > REST_MAX_DAYS * 86400:
+            return arrs
+        return self._rest_day(symbol, interval, day, rest)
+
+    def _rest_wait(self, weight: int) -> None:
+        """API isteklerini ağırlıklarına göre aralıklandırır (iş parçacıkları arasında ortak)."""
+        with self._rest_lock:
+            now = time.monotonic()
+            wait = self._rest_next - now
+            self._rest_next = max(now, self._rest_next) + weight * self.rest_pace
+        if wait > 0:
+            time.sleep(wait)
+
+    def _rest_day(self, symbol: str, interval: str, day: datetime, path: Path) -> Dict[str, np.ndarray]:
+        """Arşivde henüz olmayan bitmiş gün: aynı mumlar Binance'in herkese açık API'sinden (/fapi/v1/klines). Tam gün
+        önbelleğe ayrı dosya olarak yazılır; arşiv yayımlayınca onun dosyası kullanılır, bu kopya silinir. API kapalıysa,
+        erişilemiyorsa (ör. bölge engeli 451) ya da parite o gün işlem görmediyse boş (eskisi gibi). Hız sınırı uyarısında
+        (429 / 418) bu çalıştırmada API'ye bir daha gidilmez."""
+        key = f"{day:%Y-%m-%d}"
+        step = INTERVAL_MS.get(interval)
+        if not self.rest_url or self._rest_off or step is None:
+            return empty()
+        seen = self._rest_seen.get((symbol, interval, key))
+        if seen is not None:                     # Bu çalıştırmada denendi (yarım gün / parite yok): yeniden sorulmaz
+            return seen
+        arrs = self._rest_fetch(symbol, interval, day, step, key)
+        if len(arrs["t"]) == DAY_MS // step:     # Tam gün: önbelleğe
+            self._save(path, arrs)
+        elif not self._rest_off:
+            self._rest_seen[(symbol, interval, key)] = arrs
+        return arrs
+
+    def _rest_fetch(self, symbol: str, interval: str, day: datetime, step: int, key: str) -> Dict[str, np.ndarray]:
+        start = int(day.timestamp() * 1000)
+        end = start + DAY_MS
+        rows: list = []
+        t = start
+        while t < end:
+            limit = int(max(1, min(REST_LIMIT, (end - t) // step)))
+            self._rest_wait(rest_weight(limit))
+            url = (f"{self.rest_url}/fapi/v1/klines?symbol={symbol}&interval={interval}&startTime={t}"
+                   f"&endTime={end - 1}&limit={limit}")
+            try:
+                resp = self.session.get(url, timeout=self.timeout)
+            except requests.RequestException as exc:
+                log.warning("%s %s %s mumları API'den alınamadı: %s", symbol, interval, key, exc)
+                return empty()
+            if resp.status_code in (418, 429):
+                self._rest_off = True
+                log.warning("Binance API hız sınırı (%s): arşivde olmayan günler bu çalıştırmada tamamlanmayacak",
+                            resp.status_code)
+                return empty()
+            if resp.status_code != 200:
+                return empty()
+            try:
+                got = json.loads(resp.content)
+            except ValueError:
+                return empty()
+            if not isinstance(got, list) or not got:
+                break
+            rows.extend(got)
+            last = int(got[-1][0])
+            if len(got) < limit or last + step >= end:
+                break
+            t = last + step
+        arrs = rest_rows([r for r in rows if start <= int(r[0]) < end])
+        if len(arrs["t"]):
+            self.rest_days.add(key)
+        return arrs
 
     # ---------------------------------------------------------------- aralık
     def plan(self, start_ms: int, end_ms: int) -> List[Tuple[str, Tuple]]:

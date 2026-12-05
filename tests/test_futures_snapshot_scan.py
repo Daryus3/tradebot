@@ -733,7 +733,7 @@ def test_report_timing_lines_cover_the_journal_after_the_backtest_data_ends(fcfg
     path.write_text("".join(json.dumps(dict(r, u=["SOL", "ADA"]), ensure_ascii=False) + "\n" for r in rows[2:]),
                     encoding="utf-8")
     late = "\n".join(fb.live_comparison(fcfg, data, [], path=path))
-    assert "yarınki backtestte görünür" in late and "Tarama zamanlaması (anlık tarama:" in late
+    assert "bir sonraki backtestte görünür" in late and "Tarama zamanlaması (anlık tarama:" in late
 
 
 # ====================================================================== geçmiş mum belleği

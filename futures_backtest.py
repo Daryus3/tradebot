@@ -4314,17 +4314,56 @@ def live_account_block(journal: Sequence[dict]) -> Optional[str]:
             f"kalmamıştır.")
 
 
+def data_cover_ms(data: FutData) -> int:
+    """Backtest verisinin gerçekte bittiği an: BTC'nin son 5 dk mumunun kapanışı (dönem sonunu geçmez). Binance son günün
+    mumlarını ne arşivde ne API'de verdiyse dönem sonundan önce biter; BTC verisi yoksa dönem sonu."""
+    t = data.btc_close[0] if data.btc_close else None
+    if t is None or not len(t):
+        return data.end_ms
+    return min(data.end_ms, int(t[-1]) + FUT_BAR_MS)
+
+
+def _journal_end(data: FutData) -> int:
+    """Canlı kaydın backtestle karşılaştırılabilen kısmının üst sınırı (hariç): veri tamsa dönem sonu + 1 mum, eksikse
+    verinin bittiği mum kapanışı dahil."""
+    cover = data_cover_ms(data)
+    return data.end_ms + FUT_BAR_MS if cover >= data.end_ms else cover + 1
+
+
+def _when_local(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000).strftime("%d.%m %H:%M")
+
+
+def archive_rest_note(data: FutData) -> Optional[str]:
+    """Arşivde henüz olmayan günler API'den tamamlandıysa rapor notu (futures_data.FuturesArchive.rest_days)."""
+    days = sorted(getattr(data.archive, "rest_days", ()) or ())
+    if not days:
+        return None
+    shown = ", ".join(datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y") for d in days[-5:])
+    return (f"Binance arşivinde henüz olmayan gün(ler)in mumları ({shown}) Binance API'sinden alındı (aynı mumlar; arşiv "
+            f"yayımlayınca onun dosyası kullanılır).")
+
+
+def data_gap_line(data: FutData) -> Optional[str]:
+    """Dönem sonunun mumları alınamadıysa uyarı satırı (rapor başı); veri tamsa None."""
+    cover = data_cover_ms(data)
+    if cover >= data.end_ms:
+        return None
+    return (f"⚠️ Veri {_when_local(cover)}'de bitiyor (sunucu saati): sonrasının mumları Binance'ten alınamadı (arşiv "
+            f"günlük dosyayı ertesi gün yayımlar, API'ye de ulaşılamadı). Sonuçlar o ana kadar.")
+
+
 def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Optional[Path] = None,
                     limit: int = 15, sized: Optional[dict] = None) -> List[str]:
     """Backtestin (tek hesap) işlemlerini canlı botun aynı mumdaki tarama kaydıyla karşılaştırır: canlı da açtı mı,
-    açmadıysa neden (bot taramadı / coin evrende yoktu / sinyal çıkmadı / yer yoktu...). Kayıt yoksa boş."""
+    açmadıysa neden (bot taramadı / coin evrende yoktu / sinyal çıkmadı / yer yoktu...). Kayıt yoksa boş. Karşılaştırma
+    backtest verisinin gerçekte bittiği yerde kesilir (data_cover_ms)."""
     mode_key = getattr(cfg, "trading_mode", "paper")
     path = Path(path) if path is not None else scan_log_path(DATA_DIR, mode_key)
     mode = "test modu" if mode_key == "paper" else "canlı"
-
-    def when(ms: int) -> str:
-        return datetime.fromtimestamp(ms / 1000).strftime("%d.%m %H:%M")
-    journal = read_scan_log(path, data.start_ms, data.end_ms + FUT_BAR_MS)
+    when = _when_local
+    cover = data_cover_ms(data)
+    journal = read_scan_log(path, data.start_ms, _journal_end(data))
     if not journal:
         head = f"🔍 CANLI BOT KARŞILAŞTIRMASI ({mode} bot kaydı)"
         every = read_scan_log(path, 0, 2 ** 62)
@@ -4335,9 +4374,9 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
             return [head, "  Canlı tarama kaydı henüz yok: bot güncellendikten sonra her 5 dk'da bir kayıt tutar."]\
                 + ([note] if note else [])
         first = min(int(r["t"]) for r in every)
-        if first >= data.end_ms:
-            return [head, f"  Kayıt {when(first)}'de başladı ama backtest dönemi {when(data.end_ms)}'de bitiyor (arşivde "
-                          f"bitmiş günler var): karşılaştırma yarınki backtestte görünür."] + live_timing(cfg, every)
+        if first >= cover:
+            return [head, f"  Kayıt {when(first)}'de başladı ama backtest verisi {when(cover)}'de bitiyor (Binance bitmiş "
+                          f"günlerin mumlarını verir): karşılaştırma bir sonraki backtestte görünür."] + live_timing(cfg, every)
         return [head, "  Bu backtest döneminde canlı tarama kaydı yok."]
     by_t = {int(r["t"]): r for r in journal}
     first, last = min(by_t), max(by_t)
@@ -4349,6 +4388,9 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
          f"  Kayıtlı {'tarama (dakikada bir)' if step == MIN_MS else '5 dk mum'}: {len(by_t)} / {expected} (bot "
          f"kapalıyken kayıt olmaz) | taranan {scanned}"
          + (" | taranmayan: " + ", ".join(f"{k}: {v}" for k, v in skips.most_common(4)) if skips else "")]
+    if cover < data.end_ms:
+        L.append(f"  ⚠️ Backtest verisi {when(cover)}'de bitiyor: sonrasının mumları Binance'ten alınamadı. Karşılaştırma o "
+                 f"ana kadar; sonrası bir sonraki backtestte.")
     last_u = next((r["u"] for r in reversed(journal) if r.get("u") is not None), None)
     if last_u is not None:
         bt = [c for c in (data.segments[-1].coins if data.segments else ())]
@@ -4485,7 +4527,7 @@ def live_sized_run(cfg, data: FutData, signals: Sequence[FutSignal], windows, pa
     derinlik sınırıyla çalışır; küçük canlı hesabın girdiği sinyalleri atlayabilir. Kayıt ya da bakiye yoksa None."""
     mode_key = getattr(cfg, "trading_mode", "paper")
     path = Path(path) if path is not None else scan_log_path(DATA_DIR, mode_key)
-    journal = read_scan_log(path, data.start_ms, data.end_ms + FUT_BAR_MS)
+    journal = read_scan_log(path, data.start_ms, _journal_end(data))
     if not journal:
         return None
     first, last = min(int(r["t"]) for r in journal), max(int(r["t"]) for r in journal)
@@ -5070,6 +5112,9 @@ def format_report(cfg, data: FutData, ev: Evaluation, funnel: Funnel, levs=None,
     fixed = ev.trades
     size = p.start_capital * p.margin_usage_pct / 100 * p.leverage / max(1, p.max_positions)
     L = [f"📊 VADELİ SCALPING BACKTESTİ — {_date(data.start_ms)} → {_date(data.end_ms)} ({days:.0f} gün)", "━" * 30]
+    gap = data_gap_line(data)
+    if gap:
+        L.append(gap)
     if data.universe_note:
         last = data.segments[-1].coins if data.segments else ()
         L.append(f"Coinler: {data.universe_note}; son ay: {','.join(last[:20])}" + (" ..." if len(last) > 20 else ""))
@@ -5830,6 +5875,9 @@ def run_cli(cfg, days: Optional[int], end_ms: Optional[int], out_dir: Path, char
         roll_draws = rolling_draws(params_from_cfg(cfg), data, signals, windows, base=base_roll)
     sized = live_sized_run(cfg, data, signals, windows)        # Canlı hesap büyüklüğünde backtest (kayıt varsa)
     live = live_comparison(cfg, data, ev.chained.trades, **({"sized": sized} if sized else {}))
+    rest_note = archive_rest_note(data)
+    if rest_note and rest_note not in data.notes:
+        data.notes.append(rest_note)
     report = format_report(cfg, data, ev, funnel, levs, grid, variants, live=live,
                            **({"draws": draws} if draws else {}), **({"risk": risk} if risk else {}),
                            **({"roll_draws": roll_draws} if roll_draws else {}))

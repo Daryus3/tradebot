@@ -165,7 +165,7 @@ def test_live_comparison_explains_each_backtest_trade(fcfg, tmp_path):
     later = tmp_path / "later" / "futures_scans_paper.jsonl"
     later.parent.mkdir()
     later.write_text(json.dumps({"t": t0 + 30 * FUT_BAR_MS, "a": []}) + "\n", encoding="utf-8")
-    assert "yarınki backtestte görünür" in fb.live_comparison(fcfg, data, trades, path=later)[1]
+    assert "bir sonraki backtestte görünür" in fb.live_comparison(fcfg, data, trades, path=later)[1]
     other = tmp_path / "other"
     other.mkdir()
     (other / "futures_scans_live.jsonl").write_text(json.dumps({"t": t0, "a": []}) + "\n", encoding="utf-8")
@@ -331,3 +331,39 @@ def test_sermayeekle_texts_name_futures_wallet(fcfg, tmp_path):
     bot.commands.handle(Command("sermayeekle", ["500"]))                  # Cüzdanda yalnız 70 USDT ayrılmamış
     assert any("Vadeli (USDⓈ-M) cüzdanda bota ayrılmamış" in m and "USDⓈ-M Vadeli cüzdanına aktarın" in m
                for m in notes.messages)
+
+
+def test_comparison_stops_where_backtest_data_ends(fcfg, tmp_path, monkeypatch):
+    import numpy as np
+    t0 = BASE_MS
+    path = _sized_files(tmp_path, t0)                                   # Kayıt: t0, t0 + 1 mum, t0 + 2 mum
+    seg = [fb.Segment(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, ("BTC", "ETH", "SOL"))]
+    btc_t = np.array([t0 - FUT_BAR_MS, t0])                             # Son BTC mumu t0'da açılıyor: veri t0 + 1 mumda biter
+    data = fb.FutData(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, seg, {}, ((), (), ()), (btc_t, np.ones(2)), {}, None, "5m")
+    assert fb.data_cover_ms(data) == t0 + FUT_BAR_MS
+    text = "\n".join(fb.live_comparison(fcfg, data, [], path=path))
+    when = fb._when_local
+    assert f"bot kaydı: {when(t0)} → {when(t0 + FUT_BAR_MS)})" in text
+    assert f"⚠️ Backtest verisi {when(t0 + FUT_BAR_MS)}'de bitiyor" in text
+    assert fb.data_gap_line(data).startswith(f"⚠️ Veri {when(t0 + FUT_BAR_MS)}'de bitiyor")
+    seen = {}
+
+    def fake_sim(p, d, sigs, win, kill_switch=False, start_ms=None, end_ms=None):
+        seen.update(start=start_ms, end=end_ms)
+        return fb.FutResult(p, [], [(t0, p.start_capital)], fb.Counter(), start_ms, end_ms)
+    monkeypatch.setattr(fb, "simulate", fake_sim)
+    fb.live_sized_run(fcfg, data, [], {}, path=path)
+    assert seen == {"start": t0, "end": t0 + 2 * FUT_BAR_MS}            # Canlı büyüklükteki hesap da orada biter
+    full_t = np.arange(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, FUT_BAR_MS)
+    full = replace(data, btc_close=(full_t, np.ones(len(full_t))))
+    assert fb.data_cover_ms(full) == full.end_ms and fb.data_gap_line(full) is None
+    assert "⚠️ Backtest verisi" not in "\n".join(fb.live_comparison(fcfg, full, [], path=path))
+    assert fb.data_cover_ms(replace(data, btc_close=(None, None))) == data.end_ms
+
+
+def test_report_notes_days_filled_from_the_api(fcfg):
+    data = fb.FutData(BASE_MS, BASE_MS + FUT_BAR_MS, [], {}, ((), (), ()), (None, None), {}, None, "5m")
+    assert fb.archive_rest_note(data) is None
+    data.archive = type("A", (), {"rest_days": {"2026-12-04", "2026-12-03"}})()
+    note = fb.archive_rest_note(data)
+    assert "(03.12.2026, 04.12.2026) Binance API'sinden alındı" in note
