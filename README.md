@@ -4468,6 +4468,53 @@ Yani veri olsaydı backtest de büyük olasılıkla girerdi. Düzeltme için bkz
   geliyor (dakikalık tarama son düşüş ayağından önce girdi, 5 dk tarama dipten sonra). Tam dönemde dakikalık tarama +%246.036, 5 dk tarama +%103.354 (rapor_14);
   ayar değişmedi.
 
+#### Rapor 51 araştırması: rapor_1'in ▲ satırları ve kill-switch'siz kâr (Aralık 2026)
+Taban: H23 (sunucudaki ayar: H22 + kâr yastığı 3 kat / %135), **4.000 USDT**, 10 çekiliş, her ayın 1'inde başlayan 71
+hesap. rapor_1 Telegram'daki "💼 Sermaye: bot" seçimiyle canlı bakiyeden (910 USDT) başladı; 4.000 USDT'lik raporlarla
+doğrudan karşılaştırılamaz. 910 USDT'de %60'ı aşan düşüş yaşayan hesap 10 çekilişte ortanca 24, 4.000 USDT'de 14.5;
+kill-switch ikisinde de 0.
+
+**Tur 1: rapor_1'in ▲ satırları 71 hesapta.** Bu satırlar tek hesaba (A) göre ▲ idi; 71 hesapta hepsi kötü:
+
+| Değişiklik | 12 ay ortanca | %60+ | Eşli: ortanca | Kill-switch olan çekiliş |
+|---|---|---|---|---|
+| H23 | +%9.929 | 14.5 | – | 0 |
+| Zaman stopu 120 dk | +%9.577 | 17.5 | 1/10 (−418) | 0 |
+| Ek pozisyon ilkinin %25 · %33.3'ü · eşit | +%9.314 · +%8.546 · +%5.452 | 21 · 24 · 31 | 1 · 0 · 0/10 | 0 |
+| 24 saat freni eşiği %15 · boyu %70 · kapalı | +%9.381 · +%9.652 · +%8.856 | 25 · 40 · 57.5 | 0 · 2 · 0/10 | 0 · 0 · **9** |
+| Sıcak derin ekte Kâr Al %9 | +%10.341 | 17 | 3/10 (−338) | **2** |
+| Derinlik sınırı %25 · ek pozisyon zaman stopu 60 dk | +%9.723 · +%9.963 | 17.5 · 16 | 1 · 2/10 | 0 |
+
+**Tur 1-2: yeni adaylar ve birleşimler.**
+
+| Aday | 12 ay ortanca | %60+ | Eşli: ortanca (ortalama) | Kill-switch olan çekiliş |
+|---|---|---|---|---|
+| 24 saat freni boyu %45 · %50 (şimdi %35) | +%10.445 · +%10.342 | 25 · 26 | 8/10 +97 (+200) · 9/10 +139 (+185) | 0 |
+| 24 saat freni %5 / %45 (şimdi %6 / %35) | +%10.354 | 25.5 | 8/10 +278 (+305) | 0 |
+| Derin çöküş sınırı %35 · %40 (şimdi %30) | +%10.307 · +%10.463 | 16 · 17 | 7/10 +300 (+208) · 8/10 +497 (+405) | 0 |
+| Derin %35 + durulmuş sayılan düşüş < %2 | +%10.390 | 17 | 9/10 +356 (+368) | 0 |
+| Derin %35, derin = eşik ×1.5 (şimdi ×2) | +%10.514 | 17 | 7/10 +517 (+317) | 0 |
+| Kâr yastığına 2. kademe: 30 kat → %150 (kod gerekir) · 10 kat → %150 | +%10.027 · +%10.099 | 15 · 19 | 6/10 +61 · 6/10 +17 | 0 |
+
+24 saat freninin boyunu büyütmek kârı %1-3 artırıyor ama %60'ı aşan düşüşü 14.5'ten 25'e çıkarıyor; bu bir risk artışı.
+Derin çöküş sınırı adayları stresle sınandı.
+
+**Stres** (eşli: aynı stresteki H23'e göre fark ortancası; kötümser stop satırı: 10 çekilişin 710 hesabındaki
+kill-switch toplamı):
+
+| Stres | Derin %35 | Derin %40 | Derin %35 + durulmuş < %2 | Derin %35 ×1.5 |
+|---|---|---|---|---|
+| Canlıda ölçülen dolum | 6/10 +26 | 7/10 +465 | 6/10 +286 | 4/10 −183 |
+| Emir defteri kayması ×1.5 | 2/10 −270 | 3/10 −408 | 4/10 −297 | 1/10 −364 |
+| Emir defteri kayması ×2 | 5/10 +5 | 3/10 −179 | 4/10 −20 | 1/10 −455 |
+| Kötümser stop: kill-switch (H23: 99) | 112 | 107 | 95 | 110 |
+
+Derin çöküş sınırını büyütmek, emir defteri kayması modeldekinden biraz yüksekse kazancı kaybediyor ve kötümser stopta
+kill-switch'i çoğunlukla artırıyor. **Önerilmedi.**
+
+**Sonuç: değişiklik yok.** H23'ü riski artırmadan geçen tek ayar ya da birleşim bulunmadı. Kârı artıran adayların hepsi
+ya büyük düşüşü (fren boyu) ya da kayma / kötümser stop riskini (derin çöküş sınırı) artırıyor.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
