@@ -42,7 +42,7 @@ from config import (DATA_DIR, DAY_BRAKE_HOURS, cushion_factor, dd_scale_factor, 
                     futures_crash_rules, futures_funding_rules, futures_liq_distance_pct, futures_long_windows,
                     futures_modules, futures_scan_shifts, futures_snapshot_on, futures_wave_cfg, futures_wave_rules,
                     parse_crash_rules, scan_log_path, small_crash_tp_pct, extra_depth_skip, extra_deep_factor, crash_ratio,
-                    tr_from, tr_from_num,
+                    tr_from, tr_from_num, futures_equity_path, futures_trades_path,
                     window_peak, BE_REENTRY_TP_PCT, BE_REENTRY_SL_PCT, BE_REENTRY_HOLD_MIN, BE_REENTRY_BE_PCT,
                     BE_REENTRY_FLOOR_PCT, be_reentry_ok, depth_cap_pct_for, hot_brake_relief_ok)
 from futures_data import FuturesArchive, concat, resample, slice_range
@@ -4315,7 +4315,7 @@ def live_account_block(journal: Sequence[dict]) -> Optional[str]:
 
 
 def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Optional[Path] = None,
-                    limit: int = 15) -> List[str]:
+                    limit: int = 15, sized: Optional[dict] = None) -> List[str]:
     """Backtestin (tek hesap) işlemlerini canlı botun aynı mumdaki tarama kaydıyla karşılaştırır: canlı da açtı mı,
     açmadıysa neden (bot taramadı / coin evrende yoktu / sinyal çıkmadı / yer yoktu...). Kayıt yoksa boş."""
     mode_key = getattr(cfg, "trading_mode", "paper")
@@ -4369,9 +4369,27 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
     if block:
         L.append(block)
     inside = [tr for tr in trades if first <= tr.entry_ms <= last]
+    if sized:
+        L.append("  A hesabıyla (2020'den beri büyüyen tek hesap; 5.000 USDT üstündeki büyük hesap kuralları ona da "
+                 "uygulanır):")
     if not inside:
         L.append("  Bu aralıkta backtestte işlem yok.")
-        return L
+    else:
+        counts, rows = _live_matches(inside, by_t, when)
+        L.append(f"  Backtest işlemleri bu aralıkta: {len(inside)} | canlı da açtı: {counts.get('açtı', 0)}")
+        L.extend(rows[:limit])
+        if len(rows) > limit:
+            L.append(f"  … {len(rows) - limit} işlem daha")
+        others = [(k, v) for k, v in counts.most_common() if k != "açtı"]
+        if others:
+            L.append("  Kaçanların nedeni: " + ", ".join(f"{k}: {v}" for k, v in others))
+    if sized:
+        L.extend(live_sized_lines(sized, journal, by_t, when, limit))
+    return L
+
+
+def _live_matches(inside: Sequence[FutTrade], by_t: Dict[int, dict], when) -> Tuple[Counter, List[str]]:
+    """Backtest işlemlerinin canlı kayıttaki karşılığı: (neden sayıları, satırlar)."""
     counts: Counter = Counter()
     rows = []
     for tr in inside:
@@ -4391,13 +4409,128 @@ def live_comparison(cfg, data: FutData, trades: Sequence[FutTrade], path: Option
             key, text = live_status(tr.symbol, row if between else by_t.get(int(tr.entry_ms) // FUT_BAR_MS * FUT_BAR_MS))
         counts[key] += 1
         rows.append(f"  {when(tr.entry_ms)} {tr.symbol[:-4]}: {text}")
-    L.append(f"  Backtest işlemleri bu aralıkta: {len(inside)} | canlı da açtı: {counts.get('açtı', 0)}")
-    L.extend(rows[:limit])
-    if len(rows) > limit:
-        L.append(f"  … {len(rows) - limit} işlem daha")
-    others = [(k, v) for k, v in counts.most_common() if k != "açtı"]
-    if others:
-        L.append("  Kaçanların nedeni: " + ", ".join(f"{k}: {v}" for k, v in others))
+    return counts, rows
+
+
+# ===================================================================== canlı hesap büyüklüğünde backtest
+LIVE_SIZED_MIN_CAPITAL = 10.0   # Bakiye kaydı bundan küçükse (bozuk / boş) canlı büyüklükte hesap kurulmaz
+
+
+def _local_ms(text: str) -> Optional[int]:
+    """Kayıtlardaki yerel saat ("%Y-%m-%d %H:%M:%S", sunucu saati) → ms."""
+    try:
+        return int(datetime.strptime(str(text).strip(), "%Y-%m-%d %H:%M:%S").timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def live_capital_at(path: Path, ms: int) -> Optional[float]:
+    """Canlı botun bakiye kaydından (equity_futures_<mod>.csv) ms anındaki ya da hemen önceki gerçekleşen bakiye;
+    öncesinde kayıt yoksa ilk satırınki. Dosya yoksa ya da okunamazsa None."""
+    try:
+        with open(path, encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+    except OSError:
+        return None
+    before = after = None
+    for r in rows[1:] if rows and rows[0] and rows[0][0] == "zaman" else rows:
+        if len(r) < 2:
+            continue
+        t = _local_ms(r[0])
+        try:
+            cap = float(r[1])
+        except ValueError:
+            continue
+        if t is None:
+            continue
+        if t <= ms:
+            before = cap
+        elif after is None:
+            after = cap
+    return before if before is not None else after
+
+
+def live_trades_between(path: Path, first: int, last: int) -> Optional[Tuple[int, float]]:
+    """Canlı işlem kaydında açılışı [first, last] aralığında olan işlemlerin (sayı, toplam K/Z USDT); dosya yoksa None."""
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.reader(fh))
+    except OSError:
+        return None
+    if not rows:
+        return None
+    head = rows[0]
+    if "acilis" not in head or "kar_zarar_usdt" not in head:
+        return None
+    i_open, i_pnl = head.index("acilis"), head.index("kar_zarar_usdt")
+    n, total = 0, 0.0
+    for r in rows[1:]:
+        if len(r) <= max(i_open, i_pnl):
+            continue
+        t = _local_ms(r[i_open])
+        if t is None or not first <= t <= last + FUT_BAR_MS:
+            continue
+        try:
+            total += float(r[i_pnl])
+        except ValueError:
+            continue
+        n += 1
+    return n, total
+
+
+def live_sized_run(cfg, data: FutData, signals: Sequence[FutSignal], windows, path: Optional[Path] = None
+                   ) -> Optional[dict]:
+    """Canlı kaydın aralığında canlı hesap büyüklüğünde backtest: kayıt başındaki gerçekleşen bakiyeyle (botun bakiye
+    kaydı) başlayan, aynı ayarlarla, kill-switch açık hesap. A hesabı 2020'den beri büyüdüğü için büyük hesap kuralları ve
+    derinlik sınırıyla çalışır; küçük canlı hesabın girdiği sinyalleri atlayabilir. Kayıt ya da bakiye yoksa None."""
+    mode_key = getattr(cfg, "trading_mode", "paper")
+    path = Path(path) if path is not None else scan_log_path(DATA_DIR, mode_key)
+    journal = read_scan_log(path, data.start_ms, data.end_ms + FUT_BAR_MS)
+    if not journal:
+        return None
+    first, last = min(int(r["t"]) for r in journal), max(int(r["t"]) for r in journal)
+    cap = live_capital_at(futures_equity_path(path.parent, mode_key), first)
+    if cap is None or cap < LIVE_SIZED_MIN_CAPITAL:
+        return None
+    res = simulate(replace(params_from_cfg(cfg), start_capital=float(cap)), data, signals, windows, kill_switch=True,
+                   start_ms=first, end_ms=last + FUT_BAR_MS)
+    return {"capital": float(cap), "first": first, "last": last, "trades": list(res.trades),
+            "pnl": res.final_equity - float(cap), "kill_ms": res.kill_ms,
+            "live": live_trades_between(futures_trades_path(path.parent, mode_key), first, last)}
+
+
+def live_sized_lines(sized: dict, journal: Sequence[dict], by_t: Dict[int, dict], when, limit: int) -> List[str]:
+    """Canlı hesap büyüklüğündeki backtestin işlemleri canlı kayıtla: backtest açtı / canlı açtı mı, canlı açtı /
+    backtest açmadı ve iki tarafın aralıktaki sonucu."""
+    trades = [tr for tr in sized["trades"] if sized["first"] <= tr.entry_ms <= sized["last"]]
+    cap = f"{sized['capital']:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    L = [f"  👤 Canlı hesap büyüklüğünde backtest (kayıt başındaki gerçekleşen bakiye {cap} USDT ile başlayan hesap, "
+         f"aynı ayarlar; o anki açık pozisyonlar ve son işlemlerin serisi bilinmediği için sıfırdan):"]
+    live = sized.get("live")
+    result = f"  Sonuç bu aralıkta: backtest {len(trades)} işlem, {sized['pnl']:+.2f} USDT"
+    if sized.get("kill_ms"):
+        result += f" (kill-switch {when(sized['kill_ms'])})"
+    if live is not None:
+        result += f" | canlı bot: {live[0]} işlem, {live[1]:+.2f} USDT (işlem kaydından)"
+    L.append(result)
+    if trades:
+        counts, rows = _live_matches(trades, by_t, when)
+        L.append(f"  Backtest işlemleri: {len(trades)} | canlı da açtı: {counts.get('açtı', 0)}")
+        L.extend(rows[:limit])
+        if len(rows) > limit:
+            L.append(f"  … {len(rows) - limit} işlem daha")
+        others = [(k, v) for k, v in counts.most_common() if k != "açtı"]
+        if others:
+            L.append("  Kaçanların nedeni: " + ", ".join(f"{k}: {v}" for k, v in others))
+    opened = [(int(r["t"]), base) for r in journal for base, out in (r.get("s") or {}).items() if out == "açıldı"]
+    taken = [(int(tr.entry_ms), tr.symbol[:-4] if tr.symbol.endswith("USDT") else tr.symbol) for tr in trades]
+    extra = [(t, b) for t, b in opened if not any(b == tb and abs(t - tt) <= FUT_BAR_MS for tt, tb in taken)]
+    if extra:
+        shown = ", ".join(f"{when(t)} {b}" for t, b in extra[:limit])
+        L.append(f"  Canlıda açılıp bu backtestte açılmayan: {len(extra)} ({shown}"
+                 + (f" … {len(extra) - limit} daha" if len(extra) > limit else "") + ")")
+    elif opened:
+        L.append("  Canlının açtığı her pozisyonu bu backtest de açtı.")
     return L
 
 
@@ -5695,7 +5828,9 @@ def run_cli(cfg, days: Optional[int], end_ms: Optional[int], out_dir: Path, char
     if sensitivity and base_roll:
         progress(f"🎲 Her ayın 1'inde başlayan hesaplar {DRAW_SEEDS} çekilişte hesaplanıyor...")
         roll_draws = rolling_draws(params_from_cfg(cfg), data, signals, windows, base=base_roll)
-    report = format_report(cfg, data, ev, funnel, levs, grid, variants, live=live_comparison(cfg, data, ev.chained.trades),
+    sized = live_sized_run(cfg, data, signals, windows)        # Canlı hesap büyüklüğünde backtest (kayıt varsa)
+    live = live_comparison(cfg, data, ev.chained.trades, **({"sized": sized} if sized else {}))
+    report = format_report(cfg, data, ev, funnel, levs, grid, variants, live=live,
                            **({"draws": draws} if draws else {}), **({"risk": risk} if risk else {}),
                            **({"roll_draws": roll_draws} if roll_draws else {}))
     stamp = datetime.now().strftime("%Y%m%d-%H%M")

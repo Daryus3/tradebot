@@ -259,8 +259,9 @@ def state_path(cfg):
 
 
 def trades_path(cfg):
-    return DATA_DIR / (f"trades_futures_{cfg.trading_mode}.csv" if is_futures(cfg.strategy)
-                       else f"trades_{cfg.trading_mode}.csv")
+    from config import futures_trades_path
+    return (futures_trades_path(DATA_DIR, cfg.trading_mode) if is_futures(cfg.strategy)
+            else DATA_DIR / f"trades_{cfg.trading_mode}.csv")
 
 
 def must_refuse_killed(state) -> bool:
@@ -816,6 +817,7 @@ def _start_futures_bot(cfg, store, notifier, log, env_path=None) -> int:
     import requests
 
     from futures_exchange import FuturesError, FuturesExchange, describe_error, make_exchange
+    from config import futures_equity_path
     from futures_trader import FuturesBot
     from state import BotState, EquityLog, TradeLog
     from strategy import make_strategy
@@ -862,7 +864,7 @@ def _start_futures_bot(cfg, store, notifier, log, env_path=None) -> int:
         exchange = make_exchange(cfg, st)
         bot = FuturesBot(cfg, exchange, make_strategy(None, cfg), notifier, store, st,
                          TradeLog(DATA_DIR / f"trades_futures_{mode}.csv"),
-                         equity_log=EquityLog(DATA_DIR / f"equity_futures_{mode}.csv"), price_stream=None,
+                         equity_log=EquityLog(futures_equity_path(DATA_DIR, mode)), price_stream=None,
                          command_listener=listener, settings_path=env_path, ip_monitor=ip_monitor)
         wait_for_network(bot.startup, "Açılış", cfg, log)
         return bot

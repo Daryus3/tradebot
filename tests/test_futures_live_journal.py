@@ -183,7 +183,8 @@ def test_run_cli_report_includes_live_comparison(fcfg, tmp_path, monkeypatch):
     monkeypatch.setattr(fb, "find_signals", lambda cfg, d: ([], fb.Funnel()))
     monkeypatch.setattr(fb, "load_windows", lambda *a, **k: {})
     monkeypatch.setattr(fb, "evaluate", lambda *a, **k: "ev")
-    monkeypatch.setattr(fb, "live_comparison", lambda cfg, d, trades: ["🔍 CANLI BOT KARŞILAŞTIRMASI (deneme)"])
+    monkeypatch.setattr(fb, "live_comparison", lambda cfg, d, trades, **kw: ["🔍 CANLI BOT KARŞILAŞTIRMASI (deneme)"])
+    monkeypatch.setattr(fb, "live_sized_run", lambda *a, **k: None)
 
     class Ev:
         trades = []
@@ -199,6 +200,74 @@ def test_run_cli_report_includes_live_comparison(fcfg, tmp_path, monkeypatch):
     monkeypatch.setattr(fb, "save_trades_csv", lambda trades, path: path)
     report, _chart, _ev = fb.run_cli(fcfg, 7, None, tmp_path, chart=False, sensitivity=False, progress=lambda m: None)
     assert seen["live"] == ["🔍 CANLI BOT KARŞILAŞTIRMASI (deneme)"] and report.startswith("RAPOR")
+
+
+# ====================================================================== canlı hesap büyüklüğünde backtest (rapor 50)
+def _local(ms):
+    from datetime import datetime
+    return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _sized_files(tmp_path, t0):
+    path = tmp_path / "futures_scans_paper.jsonl"
+    rows = [{"t": t0, "u": ["BTC", "ETH", "SOL"], "a": ["ETH", "SOL", "BTC"],
+             "s": {"ETH": "açıldı", "SOL": "açıldı", "BTC": "boş yer yok"}},
+            {"t": t0 + FUT_BAR_MS, "a": ["BTC"]},
+            {"t": t0 + 2 * FUT_BAR_MS, "a": []}]
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    (tmp_path / "equity_futures_paper.csv").write_text(
+        "zaman,gerceklesen_bakiye,acik_kz,toplam_bakiye,acik_pozisyon\n"
+        f"{_local(t0 - 3_600_000)},1500.0000,0,1500.0000,0\n{_local(t0 - 60_000)},1640.0000,0,1640.0000,0\n"
+        f"{_local(t0 + 3_600_000)},900.0000,0,900.0000,0\n", encoding="utf-8")
+    from state import TradeLog
+    head = ",".join(TradeLog.HEADER)
+    pad = "," * (len(TradeLog.HEADER) - 13)
+    trades = [(t0 - 86_400_000, -5.0), (t0, -405.95), (t0 + 60_000, -66.62), (t0 + FUT_BAR_MS, 1.61)]
+    body = "".join(f"{_local(o)},{_local(o + 60_000)},XUSDT,1,1,1,1,1,{p},0,0,STOP_LOSS,1{pad}\n" for o, p in trades)
+    (tmp_path / "trades_futures_paper.csv").write_text(head + "\n" + body, encoding="utf-8")
+    return path
+
+
+def test_live_capital_and_trades_files(tmp_path):
+    t0 = BASE_MS
+    _sized_files(tmp_path, t0)
+    eq = tmp_path / "equity_futures_paper.csv"
+    assert fb.live_capital_at(eq, t0) == 1640.0                          # Hemen önceki kayıt
+    assert fb.live_capital_at(eq, t0 - 7_200_000) == 1500.0              # Öncesi yok: ilk kayıt
+    assert fb.live_capital_at(tmp_path / "yok.csv", t0) is None
+    n, total = fb.live_trades_between(tmp_path / "trades_futures_paper.csv", t0, t0 + 2 * FUT_BAR_MS)
+    assert n == 3 and total == pytest.approx(-405.95 - 66.62 + 1.61)     # Önceki günün işlemi sayılmaz
+    assert fb.live_trades_between(tmp_path / "yok.csv", t0, t0) is None
+
+
+def test_live_sized_run_starts_at_live_balance(fcfg, tmp_path, monkeypatch):
+    t0 = BASE_MS
+    path = _sized_files(tmp_path, t0)
+    data = fb.FutData(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS, [fb.Segment(t0 - FUT_BAR_MS, t0 + 6 * FUT_BAR_MS,
+                                                                       ("BTC", "ETH", "SOL"))],
+                      {}, ((), (), ()), (None, None), {}, None, "5m")
+    seen = {}
+
+    def fake_sim(p, d, sigs, win, kill_switch=False, start_ms=None, end_ms=None):
+        seen.update(cap=p.start_capital, kill=kill_switch, start=start_ms, end=end_ms)
+        return fb.FutResult(p, [_trade("ETHUSDT", t0), _trade("BTCUSDT", t0 + FUT_BAR_MS)],
+                            [(t0, p.start_capital), (t0 + FUT_BAR_MS, p.start_capital - 12.34)], fb.Counter(),
+                            start_ms, end_ms)
+    monkeypatch.setattr(fb, "simulate", fake_sim)
+    sized = fb.live_sized_run(fcfg, data, [], {}, path=path)
+    assert seen == {"cap": 1640.0, "kill": True, "start": t0, "end": t0 + 3 * FUT_BAR_MS}
+    assert sized["capital"] == 1640.0 and sized["pnl"] == pytest.approx(-12.34)
+    assert sized["live"][0] == 3 and sized["live"][1] == pytest.approx(-470.96)
+    text = "\n".join(fb.live_comparison(fcfg, data, [], path=path, sized=sized))
+    assert "A hesabıyla (2020'den beri büyüyen tek hesap" in text and "Bu aralıkta backtestte işlem yok." in text
+    assert "👤 Canlı hesap büyüklüğünde backtest (kayıt başındaki gerçekleşen bakiye 1.640,00 USDT" in text
+    assert "Sonuç bu aralıkta: backtest 2 işlem, -12.34 USDT | canlı bot: 3 işlem, -470.96 USDT" in text
+    assert "Backtest işlemleri: 2 | canlı da açtı: 1" in text and "BTC: taranmadı" not in text
+    assert "ETH: ✅ canlı da açtı" in text and "BTC: coin analiz edildi ama canlı mumlarda sinyal çıkmadı" in text
+    assert "Canlıda açılıp bu backtestte açılmayan: 1 (" in text and " SOL)" in text
+    (tmp_path / "equity_futures_paper.csv").unlink()
+    assert fb.live_sized_run(fcfg, data, [], {}, path=path) is None          # Bakiye kaydı yoksa kurulmaz
+    assert fb.live_sized_run(fcfg, data, [], {}, path=tmp_path / "yok.jsonl") is None
 
 
 def test_scan_error_is_journaled_and_reraised(ucfg, tmp_path):

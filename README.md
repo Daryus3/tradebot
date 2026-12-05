@@ -390,6 +390,18 @@ açtı mı, açmadıysa neden (kayıt yok = bot kapalıydı, taranmadı, coin ca
 çıkmadı, sinyal vardı ama boş yer yoktu / minimum emir / hata). Telegram'dan 🧪 Backtest → 7 gün ile kontrol edilir.
 Aynı bölüm canlı botun **ölçtüğü giriş gecikmesini** de gösterir (bkz. "Canlı giriş gecikmesi: ölçüm ve hızlı giriş").
 
+Bölüm ayrıca **canlı hesap büyüklüğünde bir backtest hesabı** kurar ("👤 Canlı hesap büyüklüğünde backtest"). Gerekçe:
+A hesabı 2020'den beri büyüdüğü için büyük hesap kuralları ve derinlik sınırıyla çalışır, küçük canlı hesabın girdiği
+sinyalleri atlayabilir. Bu hesap kayıt aralığının başındaki gerçekleşen bakiyeyle (`data/equity_futures_<mod>.csv`)
+başlar; ayarlar aynı, kill-switch açık. Gösterdikleri:
+
+- aralıktaki işlem sayısı ve toplam kâr/zarar, yanında canlı botunki (`data/trades_futures_<mod>.csv`);
+- işlemlerinden hangilerini canlının da açtığı, açmadıysa nedeni;
+- canlıda açılıp bu backtestte açılmayan pozisyonlar.
+
+Kayıt başındaki açık pozisyonlar ve son işlemlerin serisi bilinmediği için hesap sıfırdan başlar; ilk saatlerde küçük farklar
+olabilir. Bakiye kaydı yoksa bu kısım çıkmaz.
+
 - **İzleyen stop** (`FUTURES_TRAILING`, varsayılan kapalı; fiyat +`FUTURES_TRAILING_ACT_PCT` gidince zarar kes en iyi
   fiyatın `FUTURES_TRAILING_GAP_PCT` gerisine çekilir, Binance'teki stop emri de taşınır): seçim döneminde çoğu ayarda
   sonucu iyileştirdi ama doğrulama döneminde iyileştirmedi (sabit listede mevcut çıkışlara eklenince +%62 → +%27-48/yıl;
@@ -4395,10 +4407,31 @@ girilmez, güçlü sinyale 2 ek yuva açılır. Şimdi yalnız 5.000 USDT üstü
 her bakiyede açık olsa: eşli 5/10 (+6, ortalama −87), alt çeyrek 3/10, %60'ı aşan düşüş 14.5 → 16. Kill-switch 5
 çekilişte tetikleniyor, çünkü ek yuvalar küçük hesapta riski artırıyor. 3.000 eşiğinde de 5 çekilişte. Değişmedi.
 
+**Yan soru 2: yalnız fonlama kuralı küçük bakiyede (ek yuva olmadan).** Taban H23 (H22 + yastık 3 kat / %135), 10 çekiliş
+× 71 aylık hesap, 4.000 USDT:
+
+| Aday | 12 ay ortanca | Eşli, H23'e göre | %60+ düşüş | Kill-switch |
+|---|---|---|---|---|
+| H23: iki kural da ≥5.000 USDT (şimdiki) | +%9.929 | — | 14.5 | 0 |
+| Fonlama kuralı her bakiyede, ek yuva ≥5.000 | +%10.052 | 2/10 (ortanca +0, ortalama −5) | 15.5 | 0 |
+| Fonlama kuralı her bakiyede, ek yuva hiç yok | +%9.412 | 0/10 (ortanca −584) | 12.0 | 0 |
+| İki kural da kapalı | +%8.913 | 0/10 (ortanca −975) | 12.5 | 0 |
+
+- 5.000 altına fonlama kuralını eklemek bir şey kazandırmıyor: 10 çekilişin 2'sinde iyi, ortalama fark −5 puan, %60'ı aşan
+  düşüş 14.5 → 15.5. 2.000 eşiği her bakiyeyle aynı sonucu verdi (hiçbir hesap 2.000'in altına inmedi).
+- Kural tek başına, kapalıya göre: eşli 8/10, ortanca +536. 5.000 altında etkisi sıfır olduğuna göre bu kazanç hesabın
+  5.000 üstünde geçirdiği dönemden geliyor.
+- Neden küçük hesapta işe yaramıyor: kuralın atlayacağı işlemler (zayıf sinyal + son fonlama ≤ 0; çekiliş başına ~254,
+  toplam ~6.660 işlemden) sabit boylu hesapta işlem başı +%0.21 getiriyor (kazanma %77.5; 2020-23 +%0.13, 2024-26
+  +%0.54). Kalan işlemlerin ortalaması +%0.45. Bu işlemler zayıf ama kârlı; atlamak küçük hesapta yalnız kârı azaltıyor.
+
+Değişmedi: fonlama kuralı 5.000 USDT altında açılmıyor.
+
 **Canlı karşılaştırma notu (5 Aralık 01:48).** Raporun canlı bot karşılaştırması A hesabıyla yapılıyor. A, 2020'de
 açılan ve bugün milyonlarca USDT'ye büyümüş tek hesap; büyük hesap kurallarıyla çalışıyor. Bu yüzden 5.000 USDT altındaki
 canlı hesabın girdiği zayıf sinyallere girmeyebiliyor. O gece canlı bot 6 pozisyon açtı, A hiç açmadı; karşılaştırma
-tablosu yalnız A'nın işlemlerini listelediği için bu fark raporda görünmüyor.
+tablosu yalnız A'nın işlemlerini listelediği için bu fark raporda görünmüyordu. Rapor artık canlı hesap büyüklüğünde ayrı
+bir backtest hesabını da gösteriyor (bkz. "Canlı bot karşılaştırması"); bu tür farklar orada görünür.
 
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin

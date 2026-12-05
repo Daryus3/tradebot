@@ -445,6 +445,17 @@ def scan_log_path(folder, mode: str) -> Path:
     return Path(folder) / f"futures_scans_{mode}.jsonl"
 
 
+def futures_equity_path(folder, mode: str) -> Path:
+    """Vadeli botun bakiye kaydı (EquityLog; rapordaki canlı hesap büyüklüğünde backtest başlangıç bakiyesini buradan
+    okur)."""
+    return Path(folder) / f"equity_futures_{mode}.csv"
+
+
+def futures_trades_path(folder, mode: str) -> Path:
+    """Vadeli botun işlem kaydı (TradeLog; rapor canlı sonucunu buradan okur)."""
+    return Path(folder) / f"trades_futures_{mode}.csv"
+
+
 LONG_CRASH_WINDOW_H = 8                 # Bu saat ve üstü ek pencere "uzun" (ör. 12 saatte %15; rapor_13 testi)
 
 
