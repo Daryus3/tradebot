@@ -4352,6 +4352,54 @@ buradan okunamadı. 4.000 USDT'de 13x'te ilk pozisyon ~26.9 bin USDT; kâr yast�
 birlikte büyür. Yeni komut: `main.py --kaldirac-kontrol` (salt okuma) her coin için ayarlanan kaldıraçta açılabilecek en
 büyük pozisyonu Binance'ten okuyup ilk pozisyonla ve ilk pozisyonun sığdığı en yüksek bakiyeyle karşılaştırır.
 
+#### Rapor 50 araştırması: çöküş sonrası yatay seyir → yukarı kırılım (Aralık 2026)
+Soru: çöküşten sonra coin bir süre yatay gidip, hiç düşmeden yukarı kırarsa bot hiçbir şey yapmıyor; bu kırılımda long
+açmak kârlı mı? Tanım nedensel, her 5 dk kapanışında yalnız o ana kadar bilinenlerle:
+
+- coinde ana kuralın çöküş sinyali (1 sa %6 | 4 sa %10) son W saat içinde, ama son K saatte sinyal yok (bant tamamen
+  çöküşten sonra);
+- bant genişliği (son K saatin en yükseği / en düşüğü − 1) ≤ R;
+- kırılım: kapanış bant tepesinin b üstünde;
+- isteğe bağlı şartlar: hacim (kırılım mumu ≥ bant ortalamasının 2 katı), "hiç düşmeden" (bant dibi çöküş dibinin altına
+  inmemiş), BTC onayı (BTC de aynı mumda kendi bandını kırıyor).
+
+Bir çöküş kümesinde (6 saatten yakın sinyaller) yalnız ilk kırılım işleme döner. Kırılımdan sonra yeni çöküş gelse de işlem
+sayılır (başarısız kırılımlar dahil). Giriş kapanış + %0.04'ten (canlıda ölçülen gecikme + kayma payı), piyasa emriyle;
+çıkışlar 1 dk mumlarla. Aynı dakikada Kâr Al ve Zarar Kes birlikte olursa zarar kes sayılır. Komisyon, kayma ve fonlama ana
+botla aynı. Veri: 60 coin, 2020-01 → 2026-11; seçim dönemi 2020-2023, doğrulama 2024-2026.
+
+Denenen değerler: K 2 / 4 / 8 saat, R %3 / %5 / %8, W 24 / 48 saat, b %0 / %0.5, hacim şartı, dip şartı, BTC onayı. Çıkışlar:
+KA3 / ZK2 / 4 sa, KA5 / ZK3 / 12 sa, ana botunki (KA6 / ZK4.75 / 45 dk), KA8 / ZK4 / 24 sa, KA12 / ZK6 / 48 sa ve iz süren
+stop (+%3'te başlar %2 geriden; +%5'te başlar %3 geriden). Toplam 1.056 birleşim.
+
+| Aday (sabit boy) | İşlem / yıl | Kazanma | İşlem başı net | Seçim / doğrulama | Kârlı yıl |
+|---|---|---|---|---|---|
+| Tarife uyan: bant 4 sa ≤%5, kırılım +%0.5, hacim ≥2x, dip korunmuş, KA6 / ZK4.75 / 45 dk | 217 | %42 | −%0.05 | −%0.15 / +%0.11 | 3/7 |
+| Aynısı KA3 / ZK2 / 4 sa · KA12 / ZK6 / 48 sa (kârı koşturan) | 217 | %41 · %39 | −%0.10 · −%0.40 | −%0.29 / +%0.20 · −%0.30 / −%0.54 | 3 · 1/7 |
+| Doğrulamada en iyisi: bant 2 sa ≤%8, dip korunmuş, BTC onayı, KA8 / ZK4 / 24 sa | 255 | %40 | %0.00 | −%0.39 / +%0.65 | 4/7 |
+| Seçimde en iyisi: bant 8 sa ≤%5, hacim ≥2x, KA12 / ZK6 / 48 sa | 54 | %42 | −%0.03 | +%0.75 / −%1.38 | 2/7 |
+| Kontrol: çöküşten 4 sa sonra koşulsuz long, KA6 / ZK4.75 / 45 dk | 431 | %43 | −%0.19 | −%0.15 / −%0.25 | 0/7 |
+| Ana strateji (çöküş long'u, aynı maliyetler) | ~1.030 | %73 | **+%0.47** | +%0.44 / +%0.51 | 7/7 |
+
+**Sonuç: 1.056 birleşimin hiçbiri iki dönemde de artıda değil.** Kırılım birleşimlerinin işlem başı ortalaması −%0.22.
+Bir dönemde iyi görünen öbür dönemde tersine dönüyor; seçim döneminde en iyi olan doğrulamada −%1.38. BTC onayı
+2024-2026'yı iyileştiriyor (kısa çıkışlarda +%0.2), 2020-2023'ü kötüleştiriyor (−%0.3 … −%0.7). İz süren stop sabit
+çıkışlardan kötü.
+
+Neden: ana stratejinin avantajı çöküşteki zorla satıştan (likidasyon zinciri) geliyor. Çöküşten sonraki yatay seyir ve
+kırılım sıradan fiyat hareketi; maliyet (~%0.15) avantajı yiyor. "Sakin günler için ayrı strateji" araştırmasıyla aynı sonuç.
+**Eklenmedi:** bot kırılımda işlem açmıyor, sermaye bir sonraki çöküşe hazır bekliyor.
+
+**Yan soru: büyük hesap kuralları küçük bakiyede.** Büyük hesap kuralları şunlar: zayıf sinyale son ödenen fonlama ≤ 0 ise
+girilmez, güçlü sinyale 2 ek yuva açılır. Şimdi yalnız 5.000 USDT üstünde açıklar. Taban H22 + yastık 3 kat / %135 iken
+her bakiyede açık olsa: eşli 5/10 (+6, ortalama −87), alt çeyrek 3/10, %60'ı aşan düşüş 14.5 → 16. Kill-switch 5
+çekilişte tetikleniyor, çünkü ek yuvalar küçük hesapta riski artırıyor. 3.000 eşiğinde de 5 çekilişte. Değişmedi.
+
+**Canlı karşılaştırma notu (5 Aralık 01:48).** Raporun canlı bot karşılaştırması A hesabıyla yapılıyor. A, 2020'de
+açılan ve bugün milyonlarca USDT'ye büyümüş tek hesap; büyük hesap kurallarıyla çalışıyor. Bu yüzden 5.000 USDT altındaki
+canlı hesabın girdiği zayıf sinyallere girmeyebiliyor. O gece canlı bot 6 pozisyon açtı, A hiç açmadı; karşılaştırma
+tablosu yalnız A'nın işlemlerini listelediği için bu fark raporda görünmüyor.
+
 #### Kill-switch eşiği (rapor 23, Kasım 2026)
 **Nasıl çalışır:** botun toplam zararı (kapanan işlemler + açık pozisyonların anlık zararı) botun sermayesinin
 (başlangıç + /sermayeekle) `MAX_TOTAL_LOSS_PCT`'sine ulaşınca durum dosyasına "kill-switch" yazılır, yeni pozisyon
